@@ -1,4 +1,4 @@
-"""The picture Gemini is shown when it lays out the parts (D-017).
+"""The picture Gemini is shown when it lays out the parts (D-018).
 
 Drawn from what the parser kept, not from the SVG text: an untrusted SVG never reaches a renderer
 that could fetch, script or blow up, and the image shows exactly the parts the builder will make,
@@ -131,7 +131,7 @@ def _render(svg: str, size: int) -> bytes | None:
     ax.set_facecolor("white")
     lw_unit = scale * 72.0 / dpi  # viewBox units -> points
 
-    # Paint order is document order, as in the SVG, so what covers what reads the same (D-017)
+    # Paint order is document order, as in the SVG, so what covers what reads the same (D-018)
     items = []
     for p in parts:
         items += [(r.index, 0, r) for r in p.regions]

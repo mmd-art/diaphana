@@ -36,7 +36,7 @@ DEPTH_LIMITS = (0.2, 2.5)
 FORMS = ("solid", "sheet", "cord")
 MAX_LAYOUT_PARTS = 400
 # Tuning constants for telling a drawn pointer from a body part, set on the one live case and
-# checked to leave every fixture and sample drawing unchanged (D-017).
+# checked to leave every fixture and sample drawing unchanged (D-018).
 POINTER_SHARE = 0.05    # at most this share of its part's area
 POINTER_COLOUR = 0.5    # at least this far from the part's main colour, RGB distance on 0..1
 POINTER_CROSS = 0.1     # it "crosses" another part when this share of its outline runs along that part
@@ -44,7 +44,7 @@ POINTER_NEAR = 0.02     # outlines within this × the shape's own size count as 
 ANCHOR_AT = ("front", "centre", "back")
 MAX_ANCHORS = 8         # a cord joins two parts; more than a handful is not an attachment list
 # A measured half-extent outside this range (scene is 2.0 wide) is a failed registration, not a
-# subject: thinner than a sheet or deeper than the picture is wide (D-017).
+# subject: thinner than a sheet or deeper than the picture is wide (D-018).
 SPAN_LIMITS = (0.05, 1.5)
 
 
@@ -54,7 +54,7 @@ class _Place:
     depth: float = 1.0
     form: str = "solid"
     anchors: tuple[tuple[str, str], ...] = ()
-    rows: object | None = None   # a rowprofile.RowProfile measured from the side view (D-017)
+    rows: object | None = None   # a rowprofile.RowProfile measured from the side view (D-018)
 
 
 def _finite(v) -> float | None:
@@ -110,7 +110,7 @@ def _read_rows(raw):
         from . import rowprofile
         return rowprofile.read(raw)
     except Exception:
-        return None   # a profile we cannot read only costs the part its measured depth (D-017)
+        return None   # a profile we cannot read only costs the part its measured depth (D-018)
 
 
 def _read_span(layout) -> float | None:
@@ -302,7 +302,7 @@ class InflationBuilder:
         # With a side view the subject's real depth is known, so estimated parts are placed and
         # sized on the measured scale instead of the relief's: a part the side view could not
         # measure may be as deep as it is wide, up to the subject's own half-depth, or it would
-        # sit as a thin plate between measured neighbours (D-017).
+        # sit as a thin plate between measured neighbours (D-018).
         cap = (span if span is not None else PEAK_CAP) * thickness
         unit = (span if span is not None else DEPTH_RANGE) * thickness
         anchored = any(pl.anchors for pl in plan.values())
@@ -317,7 +317,7 @@ class InflationBuilder:
         # Unplanned parts start on the middle plane; _compact and the visibility rule below move them.
         start = {k: unit * plan[owner[k]].z if owner[k] in plan else 0.0 for k in peak}
         # Compacting pulls parts towards each other to hide an estimate's gaps; measured planes
-        # are where the parts are, so they are left alone (D-017).
+        # are where the parts are, so they are left alone (D-018).
         planes = self._compact(pieces, start, half) if span is None else start
         centre: dict[int, float] = {}
         for pc in sorted(pieces, key=lambda q: (q.depth, q.part.order)):
@@ -340,7 +340,7 @@ class InflationBuilder:
                 blob = inflate.solid(pc.flat, pc.prof, c, back_ratio=1.0)
             else:
                 # A measured part stays where the side view puts it, even if that hides it from
-                # the front: moving it would trade a measurement for a guess (D-017).
+                # the front: moving it would trade a measurement for a guess (D-018).
                 c = float(np.median(blob.front[pc.flat.boundary])) if pc.flat.boundary.any() else c
             centre[id(pc.part)] = max(centre.get(id(pc.part), -np.inf), c)
             if anchored:
@@ -375,7 +375,7 @@ class InflationBuilder:
 
     @staticmethod
     def _measured(pc: _Piece, pl: _Place | None, thickness: float):
-        """The piece shaped by its side-view rows, or None to inflate it as usual (D-017)."""
+        """The piece shaped by its side-view rows, or None to inflate it as usual (D-018)."""
         if pl is None or pl.rows is None:
             return None
         try:
@@ -409,7 +409,7 @@ class InflationBuilder:
 
     @staticmethod
     def _anchored(pts, r: float, closed: bool, pl: _Place | None, surfaces, fallback_z: float):
-        """A cord run between the parts it is fixed to, or None to lay it on the surface (D-017)."""
+        """A cord run between the parts it is fixed to, or None to lay it on the surface (D-018)."""
         if pl is None or not pl.anchors or surfaces is None:
             return None
         try:
@@ -526,7 +526,7 @@ class InflationBuilder:
         under "skin"). Built in 3D it is a slab of that part lying across the others. It is told
         apart by all of: a colour far from its part's own, a sliver of the part's area, an outline
         that mostly does not run along the rest of its part, and one that runs along at least
-        two other parts (D-017)."""
+        two other parts (D-018)."""
         out: set[int] = set()
         for p in parts:
             if len(p.regions) < 2:

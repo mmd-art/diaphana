@@ -50,7 +50,7 @@ MIN_PROFILE_PARTS = 3
 # drawn twice. 0.03 is the builder's TOUCH: the distance at which outlines count as the same line.
 SAME_VIEW_TOL = 0.03
 MAX_REG_PARTS = 12       # 2^12 subsets stays well under the 0.3 s budget
-# Per-row profile (D-017). 64 rows over a part's height is a row every ~1-2% of the frame for a
+# Per-row profile (D-018). 64 rows over a part's height is a row every ~1-2% of the frame for a
 # bone, finer than F13's own outline detail, and 64 line cuts per part keep the whole pair under
 # the 0.3 s budget.
 PROFILE_ROWS = 64
@@ -264,7 +264,7 @@ def register(front: _View, side: _View, shared: list[str]) -> Registration | Non
 
 
 def _pairs(names, front: _View, side: _View, shared: list[str]) -> dict[str, str]:
-    """The usable entries of an untrusted front-to-side name map (D-017).
+    """The usable entries of an untrusted front-to-side name map (D-018).
 
     An exactly shared name wins over a mapped one: F13 naming the part the same way in both
     drawings is evidence, a map from Gemini is a reading of them.
@@ -298,7 +298,7 @@ def _smooth(v: np.ndarray, sigma: float) -> np.ndarray:
 
 def _profile(name: str, side_name: str, front: _View, side: _View, reg: Registration,
              centre: float, sign: float) -> dict | None:
-    """Front-to-back centre and half depth of a part, row by row, in front-view units (D-017)."""
+    """Front-to-back centre and half depth of a part, row by row, in front-view units (D-018)."""
     f0, f1 = front.named[name][1], front.named[name][3]
     if f1 - f0 <= 1e-9:
         return None
@@ -310,7 +310,7 @@ def _profile(name: str, side_name: str, front: _View, side: _View, reg: Registra
     b = shapely.bounds(cuts)   # NaN where the row misses the part
     # The outer span, not the pieces: a section cuts a curved or hollow part (a ring, cartilage
     # lining two bones, an outline-only part) more than once, and the solid built from the front
-    # outline has one cross-section per row, which must reach both of the part's faces (D-017).
+    # outline has one cross-section per row, which must reach both of the part's faces (D-018).
     lo, hi = b[:, 0], b[:, 2]
     ok = np.isfinite(lo) & np.isfinite(hi) & ((hi - lo) / reg.scale >= MIN_ROW_SPAN)
     if ok.sum() < 2:
@@ -319,7 +319,7 @@ def _profile(name: str, side_name: str, front: _View, side: _View, reg: Registra
     half = (hi - lo) / 2 / reg.scale
     # Rows the side view does not cover take the nearest covered row (np.interp holds the ends and
     # bridges gaps): past a frame cut the bone continues as it was drawn last, and a registration
-    # residual must not pinch a part's end to nothing (D-017).
+    # residual must not pinch a part's end to nothing (D-018).
     mid = np.interp(fy, fy[ok], mid[ok])
     half = np.interp(fy, fy[ok], half[ok])
     mid, half = _smooth(mid, PROFILE_SMOOTH), _smooth(half, PROFILE_SMOOTH)
@@ -350,11 +350,11 @@ def analyse(front_svg: str, side_svg: str, anterior: str, names: dict[str, str] 
         return None, reg
     sign = 1.0 if anterior == "right" else -1.0
     # One number per part forgives a loose fit; a profile trusts it row by row, so it asks for
-    # more parts to agree than the two a registration can pass with (D-017).
+    # more parts to agree than the two a registration can pass with (D-018).
     rows_ok = len(reg.used) >= MIN_PROFILE_PARTS
     # Mapped pairs are measured but never fitted on: a wrong pair from Gemini could bend the fit or
     # make it ambiguous and so lose every measurement, and a map must not change what the shared
-    # names alone measure. They pass the same per-part agreement test as a shared part (D-017).
+    # names alone measure. They pass the same per-part agreement test as a shared part (D-018).
     pairs = [(n, n) for n in reg.used]
     pairs += [(n, sn) for n, sn in sorted(_pairs(names, front, side, shared).items())
               if _checked(n, sn, front, side, reg)]
@@ -388,7 +388,7 @@ def _same_view(front: _View, side: _View, reg: Registration) -> bool:
     Asked for a lateral view, F13 sometimes draws the front again (live, 2026-11-28: the request
     named a torn ligament and came back as a second front view). Measured as a side view it would
     report every part as deep as it is wide. A real side view cannot put every shared part at the
-    front view's own left and right edges (D-017)."""
+    front view's own left and right edges (D-018)."""
     if not reg.used:
         return False
     for n in reg.used:
@@ -402,7 +402,7 @@ def measure_side_view(front_svg: str, side_svg: str, anterior: str,
                       names: dict[str, str] | None = None) -> dict | None:
     """A partial Layout measured from the side view, or None when the views cannot be trusted (D-016).
 
-    `names` maps a front part name to the side view's name for the same structure (D-017).
+    `names` maps a front part name to the side view's name for the same structure (D-018).
     """
     try:
         layout, _ = analyse(front_svg, side_svg, anterior, names)

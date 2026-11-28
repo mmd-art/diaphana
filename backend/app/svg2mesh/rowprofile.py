@@ -1,4 +1,4 @@
-"""A solid whose depth follows a per-row profile measured from a side view (D-017).
+"""A solid whose depth follows a per-row profile measured from a side view (D-018).
 
 Plain inflation (inflate.py) makes every part as deep as it is wide, so from the side the model is
 a flat relief. When the F13 side view measures a part, each row y of the front picture knows where
@@ -52,7 +52,7 @@ def _numbers(v) -> np.ndarray | None:
 
 
 def read(raw) -> RowProfile | None:
-    """A profile from a layout entry, or None; the layout comes from outside and is never trusted (D-017)."""
+    """A profile from a layout entry, or None; the layout comes from outside and is never trusted (D-018)."""
     if not isinstance(raw, dict):
         return None
     y, mid, half = (_numbers(raw.get(k)) for k in ("y", "mid", "half"))
@@ -155,7 +155,7 @@ def _split_chords(flat: inflate.Flat, vertices: np.ndarray, back_id: np.ndarray,
 
 
 def solid(flat: inflate.Flat, prof: inflate.Profile, rows: RowProfile, thickness: float = 1.0) -> inflate.Blob:
-    """Same Blob contract as inflate.solid, with z from the measured rows (D-017)."""
+    """Same Blob contract as inflate.solid, with z from the measured rows (D-018)."""
     n = len(flat.xy)
     s = np.sqrt(np.maximum(prof.u, 0.0))
     ridge = _row_ridge(flat, s)
@@ -163,7 +163,7 @@ def solid(flat: inflate.Flat, prof: inflate.Profile, rows: RowProfile, thickness
     w = np.clip(w, 0.0, 1.0)
     w[flat.boundary] = 0.0
     y = flat.xy[:, 1]
-    # Outside the measured rows np.interp holds the end values (D-017).
+    # Outside the measured rows np.interp holds the end values (D-018).
     mid = np.interp(y, rows.y, rows.mid)
     h = thickness * np.interp(y, rows.y, rows.half) * w
 

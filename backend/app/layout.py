@@ -1,4 +1,4 @@
-"""Gemini's estimate of how the named parts of a flat picture sit front to back (D-016, D-017).
+"""Gemini's estimate of how the named parts of a flat picture sit front to back (D-016, D-018).
 
 Gemini never produces geometry: it says which part is in front, how thick each is, what is
 attached to what, where a cord is fixed on the parts it joins, and which side-view names are the
@@ -52,7 +52,7 @@ class _DraftPart(BaseModel):
 
 
 class _DraftPair(BaseModel):
-    # A list of pairs, not a dict: Gemini's structured output takes no free-form keys (D-017)
+    # A list of pairs, not a dict: Gemini's structured output takes no free-form keys (D-018)
     front: str
     side: str
 
@@ -244,7 +244,7 @@ def _side_names(raw: Any, resolve, side_parts: list[dict]) -> dict[str, str]:
     out: dict[str, str] = {}
     for f, sd in pairs:
         front, side = resolve(f), resolve_side(sd)
-        # The same name in both pictures already pairs; a map entry would only add noise (D-017)
+        # The same name in both pictures already pairs; a map entry would only add noise (D-018)
         if front and side and front != side and front not in out:
             out[front] = side
     return out
@@ -276,7 +276,7 @@ def validate(raw: Any, parts: list[dict], *, has_side: bool, side_parts: list[di
         got[name] = {"name": name, "z": round(_clamp(z, Z_MIN, Z_MAX), 3),
                      "depth": round(_clamp(depth, DEPTH_MIN, DEPTH_MAX), 3),
                      "form": form, "attached_to": attached, "source": "gemini"}
-        # Only a cord is run from one anchor to another; on any other form an anchor means nothing (D-017)
+        # Only a cord is run from one anchor to another; on any other form an anchor means nothing (D-018)
         anchors = _anchors(e.get("anchors"), name, resolve) if form == "cord" else []
         if anchors:
             for a in anchors:
@@ -295,7 +295,7 @@ def validate(raw: Any, parts: list[dict], *, has_side: bool, side_parts: list[di
            "parts": [got[p["name"]] for p in parts if p["name"] in got]}
     side_parts = [p for p in side_parts or [] if isinstance(p, dict) and isinstance(p.get("name"), str) and p["name"]]
     names = _side_names(raw.get("side_names"), resolve, side_parts) if has_side and side_parts else {}
-    if names:  # absent rather than empty, so a layout without a side view keeps its old shape (D-017)
+    if names:  # absent rather than empty, so a layout without a side view keeps its old shape (D-018)
         out["side_names"] = names
     return out
 
@@ -327,7 +327,7 @@ def _images(svg: str, side_svg: str | None) -> list[Any] | None:
 
 
 async def _contents(message: str, svg: str, side_svg: str | None) -> Any:
-    # Gemini sees the shapes, not only their boxes (D-017); without a picture the words still work
+    # Gemini sees the shapes, not only their boxes (D-018); without a picture the words still work
     try:
         images = await asyncio.to_thread(_images, svg, side_svg)
     except Exception as exc:
@@ -384,7 +384,7 @@ async def make_layout(parts: list[dict], *, topic: str, request: str, svg: str,
 
 def merge_layouts(base: dict | None, measured: dict | None) -> dict | None:
     """Where the side view measured a part, its z and depth replace Gemini's estimate (D-016); its
-    row profile and the depth span ride along untouched, and Gemini's anchors and name map stay (D-017)."""
+    row profile and the depth span ride along untouched, and Gemini's anchors and name map stay (D-018)."""
     measured_parts, profiles = [], {}
     for e in (measured or {}).get("parts") or []:
         if not isinstance(e, dict) or not isinstance(e.get("name"), str) or not e["name"]:

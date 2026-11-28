@@ -267,7 +267,7 @@ def test_merge_clamps_and_skips_bad_measurements():
     assert merge_layouts(base_layout(), measured_layout()) == base_layout()
 
 
-# --- Pictures shown to Gemini, cord anchors, side names, measured rows (D-017) ---
+# --- Pictures shown to Gemini, cord anchors, side names, measured rows (D-018) ---
 
 PIC = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><title>Toy</title>'
        '<rect data-part="part_a" x="10" y="10" width="40" height="40" fill="#cc0000"/>'

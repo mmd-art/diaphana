@@ -1,4 +1,4 @@
-"""Cords run from one anchored part to the other in 3D (D-017). Synthetic shapes are sample data."""
+"""Cords run from one anchored part to the other in 3D (D-018). Synthetic shapes are sample data."""
 from pathlib import Path
 
 import numpy as np
@@ -91,7 +91,7 @@ def test_centre_anchor(two):
     _, _, s = two
     path = anchored_path(line([0.0, 0.25], [0.0, -0.25]), 0.02, False, [("a", "centre"), ("b", "centre")], s, 0.0)
     # A cord fixed at the centre of a part it is drawn over is brought to the viewer's side of
-    # that part, where the drawing shows it, instead of being buried (D-017).
+    # that part, where the drawing shows it, instead of being buried (D-018).
     for k, name, y in ((0, "a", 0.25), (-1, "b", -0.25)):
         lo, hi = s.span(name, np.array([[0.0, y]]))
         assert path[k, 2] == pytest.approx(hi[0] + 0.5 * 0.02, abs=0.01)

@@ -172,7 +172,7 @@ def test_layout_single_region_parts_are_watertight(swept):
     assert checked > 0
 
 
-# -- anchored cords (D-017) -----------------------------------------------------------
+# -- anchored cords (D-018) -----------------------------------------------------------
 
 F13_KNEE = "f13_knee_front_view.svg"
 CORD = "anterior_cruciate_ligament"
@@ -211,7 +211,7 @@ def test_unusable_anchors_build_as_without(anchors):
     assert got == plain
 
 
-# -- measured rows from the side view (D-017) -----------------------------------------
+# -- measured rows from the side view (D-018) -----------------------------------------
 
 def _measured_layout() -> dict:
     from app.svg2mesh.sideview import measure_side_view
@@ -259,7 +259,7 @@ def test_unusable_depth_span_is_ignored(span):
     assert got == plain
 
 
-# -- pointers drawn over the picture (D-017) ------------------------------------------
+# -- pointers drawn over the picture (D-018) ------------------------------------------
 
 def test_drawn_pointer_is_left_out_of_the_model():
     # A live F13 drawing of a torn ligament: a red arrow, filed under "skin", points at the tear.

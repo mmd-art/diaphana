@@ -54,7 +54,7 @@ def test_layout_shape_matches_contract():
     assert out["source"] == "side_view" and out["estimated"] is True and out["side_anterior"] == "right"
     assert set(by_name(out)) == {"block_a", "block_b", "block_c"}
     for p in out["parts"]:
-        # "profile" is the D-017 addition; every D-016 key is unchanged
+        # "profile" is the D-018 addition; every D-016 key is unchanged
         assert set(p) - {"profile"} == {"name", "z", "depth", "form", "attached_to", "source"}
         assert p["form"] == "solid" and p["attached_to"] == [] and p["source"] == "side_view"
         assert -1 <= p["z"] <= 1 and 0.2 <= p["depth"] <= 2.5
@@ -257,7 +257,7 @@ def test_parts_cut_by_the_frame_keep_their_end_rows(knee):
     assert tibia["half"][0] > 0.05
 
 
-# -- guards found on a live run (D-017) -----------------------------------------------
+# -- guards found on a live run (D-018) -----------------------------------------------
 
 def test_front_view_sent_as_side_view_is_not_measured():
     front = (FIX / "f13_knee_front_view.svg").read_text()

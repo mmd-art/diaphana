@@ -488,7 +488,7 @@ class JobStore:
         side_svg = await self._side_svg(job_id, pid)
         side_parts = await self._describe(job_id, pid, side_svg) if side_svg else None
         try:
-            # The side picture itself goes along so Gemini can pair names across the views (D-017).
+            # The side picture itself goes along so Gemini can pair names across the views (D-018).
             layout = _json_dict(await self.layouter(parts, topic=topic, request=st["request"],
                                                     svg=svg, side_parts=side_parts, side_svg=side_svg))
         except asyncio.CancelledError:

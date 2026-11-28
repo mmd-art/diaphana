@@ -183,7 +183,7 @@ Layout  { "source": "gemini | side_view | gemini+side_view", "estimated": true, 
 - `POST /api/model` adds `"use_layout": true`. `false` rebuilds with the plain stacking rules, for comparison.
 - Without a Gemini key there is no layout (`null`, the plain rules apply), and the check only compares names locally and is marked `mock: true`.
 
-#### Anchored cords and measured rows (D-017)
+#### Anchored cords and measured rows (D-018)
 
 Every field below is optional. A layout without them builds exactly as before.
 

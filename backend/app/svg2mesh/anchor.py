@@ -1,4 +1,4 @@
-"""Run a cord in 3D from one anchored part to another instead of laying it on the skin (D-017).
+"""Run a cord in 3D from one anchored part to another instead of laying it on the skin (D-018).
 
 The layout says, per cord, which parts it is fixed to and where on each, front to back as the
 viewer sees it. This module only does geometry: names are opaque strings, and every input from
@@ -86,7 +86,7 @@ def _interp(f: LinearTriInterpolator, xy: np.ndarray) -> np.ndarray:
 
 
 class Surfaces:
-    """The front and back sheets of every built part, looked up by name (D-017)."""
+    """The front and back sheets of every built part, looked up by name (D-018)."""
 
     def __init__(self, solids: list[Solid]):
         self._parts: dict[str, list[_Piece]] = {}
@@ -168,7 +168,7 @@ def _gap(surfaces: Surfaces, name: str, xy: np.ndarray) -> np.ndarray:
 
 def _end_depth(surfaces: Surfaces, name: str, at: str, end: np.ndarray, radius: float) -> float | None:
     """Depth for a cord end fixed to `name`, read from a disc of the part around the end, so one
-    odd triangle cannot decide it (D-017)."""
+    odd triangle cannot decide it (D-018)."""
     near = surfaces.nearest(name, end[None])[0]
     if not np.isfinite(near).all():
         return None
@@ -210,7 +210,7 @@ def _surfaced(surfaces: Surfaces, xy: np.ndarray, z: np.ndarray, r: float) -> np
 
     A cord buried in a part cannot be seen or tapped, and a cord fixed at the centre of a part it
     is drawn along would be buried over its whole length; on the nearer sheet it keeps the side
-    of the part the layout gave it and stays in view (D-017)."""
+    of the part the layout gave it and stays in view (D-018)."""
     out = np.array(z, dtype=float)
     for name in sorted(surfaces.names()):
         back, front = surfaces.span(name, xy)
@@ -231,7 +231,7 @@ def _surfaced(surfaces: Surfaces, xy: np.ndarray, z: np.ndarray, r: float) -> np
 
 def anchored_path(points2d: np.ndarray, radius: float, closed: bool,
                   anchors: list[tuple[str, str]], surfaces: Surfaces, fallback_z: float) -> np.ndarray | None:
-    """(n, 3) centre line for tubes.tube, or None when it cannot be anchored (D-017)."""
+    """(n, 3) centre line for tubes.tube, or None when it cannot be anchored (D-018)."""
     try:
         return _anchored_path(points2d, radius, closed, anchors, surfaces, fallback_z)
     except Exception:
@@ -251,7 +251,7 @@ def _anchored_path(points2d, radius, closed, anchors, surfaces, fallback_z):
         return None
     xy = tubes.smooth(pts, False)
     # A drawn end is the centre of the cord's round cap, which reaches a radius further, so an end
-    # counts as touching a part when the outlines would: within TOUCH plus that radius (D-017).
+    # counts as touching a part when the outlines would: within TOUCH plus that radius (D-018).
     reach = TOUCH + r
     ends = xy[[0, -1]]
     gaps = {to: _gap(surfaces, to, ends) for to, _ in usable}
@@ -292,7 +292,7 @@ def _anchored_path(points2d, radius, closed, anchors, surfaces, fallback_z):
     n = len(xy)
     seg = np.hypot(*np.diff(xy, axis=0).T)
     # Depth moves along arc length; over an anchored part it moves slower, so the cord leaves the
-    # part near the depth it is fixed at and does most of its travel across the gap (D-017).
+    # part near the depth it is fixed at and does most of its travel across the gap (D-018).
     rate = np.ones(n - 1)
     if runs[0]:
         rate[: max(runs[0] - 1, 0)] = EASE

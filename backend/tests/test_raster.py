@@ -1,4 +1,4 @@
-"""The picture Gemini is shown (D-017): drawn from what the parser kept, never from the raw SVG."""
+"""The picture Gemini is shown (D-018): drawn from what the parser kept, never from the raw SVG."""
 import io
 import time
 from pathlib import Path
