@@ -90,7 +90,10 @@ real thing would clearly help.
 subject is a standard textbook diagram, also give a request for it, worded like the main request \
 but as a lateral view; otherwise leave it empty. Leave it empty for every other picture. When you \
 give one, word the main request as the view it is, for example "anterior view of the human knee \
-joint, labelled" with side_view_request "lateral view of the human knee joint, labelled".
+joint, labelled" with side_view_request "lateral view of the human knee joint, labelled". The \
+side_view_request names only the normal structure and the view, never the condition, injury or \
+treatment: it is used to measure the structure, and a request that names a condition is drawn \
+freely instead of as the standard diagram.
 
 Requests that are known to work:
 - "the human heart, labelled"
