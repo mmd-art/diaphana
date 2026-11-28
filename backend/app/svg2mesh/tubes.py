@@ -51,20 +51,30 @@ def smooth(values: np.ndarray, closed: bool, passes: int = 2) -> np.ndarray:
     return v
 
 
-def drape(points2d: np.ndarray, radius: float, surface: trimesh.Trimesh | None, closed: bool) -> np.ndarray:
-    """Lift each sample to the top surface below it plus the tube radius (z = radius if nothing)."""
+def drape(points2d: np.ndarray, radius: float, surface: trimesh.Trimesh | None, closed: bool,
+          allow: np.ndarray | None = None, empty_z: float | None = None, bridge: bool = False) -> np.ndarray:
+    """Lift each sample to the top surface below it plus the tube radius (z = radius if nothing).
+
+    `allow` masks the surface faces a stroke may rest on, `empty_z` replaces the radius where
+    nothing is below, and `bridge` carries the height across gaps between supported samples."""
     xy = smooth(points2d, closed)
-    z = np.full(len(xy), radius)
+    z = np.full(len(xy), radius if empty_z is None else empty_z)
     if surface is not None and len(surface.faces) and len(xy):
         top = float(surface.bounds[1][2]) + 1.0
         origins = np.column_stack([xy, np.full(len(xy), top)])
         dirs = np.tile([0.0, 0.0, -1.0], (len(xy), 1))
         try:
-            locs, ray_idx, _ = surface.ray.intersects_location(origins, dirs, multiple_hits=True)
+            locs, ray_idx, tri_idx = surface.ray.intersects_location(origins, dirs, multiple_hits=True)
+            if allow is not None and len(tri_idx):
+                keep = allow[tri_idx]
+                locs, ray_idx = locs[keep], ray_idx[keep]
             hit = np.full(len(xy), -np.inf)
             np.maximum.at(hit, ray_idx, locs[:, 2])
             ok = np.isfinite(hit)
             z[ok] = hit[ok] + radius
+            if bridge and ok.any() and not ok.all():
+                k = np.arange(len(z))
+                z[~ok] = np.interp(k[~ok], k[ok], z[ok], period=len(z) if closed else None)
         except Exception:
             pass
     z = smooth(z, closed, passes=3)

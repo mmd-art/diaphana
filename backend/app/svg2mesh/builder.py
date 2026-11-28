@@ -24,8 +24,60 @@ MIN_TUBE_R = 0.004      # thinner tubes cannot be seen or clicked at the default
 RASTER = 384
 
 
+# Layout mode (D-016). Tuning constants, not from a paper: chosen on renders of the F13 samples.
+DEPTH_RANGE = 0.36      # centre-plane offset at |z| = 1, × thickness, in a scene 2.0 wide
+SHEET_RATIO = 0.3       # a sheet's peak against a solid's at the same depth
+CLEAR = 0.012           # how far a later-painted piece's core must stand proud of what it covers, × thickness
+CORE = 0.5              # the core is where a piece is at least this fraction of its own peak
+TOUCH = 0.03            # outlines this close in the plane count as touching
+REACH = 0.15            # a part touching none is tied to its nearest neighbour within this distance
+SPREAD = 0.45           # touching parts' planes stay within this × the sum of their half-depths
+DEPTH_LIMITS = (0.2, 2.5)
+FORMS = ("solid", "sheet", "cord")
+MAX_LAYOUT_PARTS = 400
+
+
+@dataclass
+class _Place:
+    z: float
+    depth: float = 1.0
+    form: str = "solid"
+
+
+def _finite(v) -> float | None:
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    v = float(v)
+    return v if np.isfinite(v) else None
+
+
+def _read_layout(layout, names: set[str]) -> dict[str, _Place] | None:
+    """Keep only the entries we can use; the layout is an estimate from outside and never trusted."""
+    if not isinstance(layout, dict):
+        return None
+    rows = layout.get("parts")
+    if not isinstance(rows, list):
+        return None
+    plan: dict[str, _Place] = {}
+    for row in rows[:MAX_LAYOUT_PARTS]:
+        if not isinstance(row, dict):
+            continue
+        name = row.get("name")
+        if not isinstance(name, str) or name not in names or name in plan:
+            continue
+        z = _finite(row.get("z"))
+        if z is None:
+            continue
+        d = _finite(row.get("depth"))
+        form = row.get("form")
+        plan[name] = _Place(float(np.clip(z, -1.0, 1.0)),
+                            1.0 if d is None else float(np.clip(d, *DEPTH_LIMITS)),
+                            form if form in FORMS else "solid")
+    return plan or None
+
+
 class ModelBuilder(Protocol):
-    def build(self, svg: str, thickness: float = 1.0) -> tuple[bytes, list[dict]]: ...
+    def build(self, svg: str, thickness: float = 1.0, layout: dict | None = None) -> tuple[bytes, list[dict]]: ...
 
 
 class GeminiBuilder:
@@ -47,10 +99,14 @@ class _Piece:
 class _HeightField:
     """Highest front surface so far, rasterised, for the layering lift."""
 
-    def __init__(self, n: int = RASTER, extent: float = 1.05):
+    def __init__(self, n: int = RASTER, extent: float = 1.05, floor: float = 0.0):
         self.n, self.ext = n, extent
-        self.z = np.zeros((n, n))
+        self.z = np.full((n, n), floor)
         self.ax = np.linspace(-extent, extent, n)
+
+    def values(self, xy: np.ndarray) -> np.ndarray:
+        i, j = self._ij(xy)
+        return self.z[i, j]
 
     def _ij(self, xy):
         k = np.clip(np.round((xy + self.ext) / (2 * self.ext) * (self.n - 1)).astype(int), 0, self.n - 1)
@@ -82,7 +138,8 @@ class _HeightField:
 
 
 class InflationBuilder:
-    def build(self, svg: str, thickness: float = 1.0) -> tuple[bytes, list[dict]]:
+    @staticmethod
+    def _setup(svg: str):
         parsed = parse.parse_svg(svg)
         parts = labels.group_parts(parsed)
         labels.assign_labels(parsed, parts)
@@ -98,21 +155,72 @@ class InflationBuilder:
         def norm_pts(p):
             return np.column_stack([(p[:, 0] - cx) * s, -(p[:, 1] - cy) * s])
 
-        pieces = self._pieces(parts, norm_geom)
-        total = sum(p.poly.area for p in pieces) or 1.0
-        for pc in pieces:
-            target = int(np.clip(FRONT_BUDGET * pc.poly.area / total, MIN_TRIS, MAX_TRIS))
-            try:
-                pc.flat = inflate.triangulate(pc.poly, inflate.max_triangle_area(pc.poly, target))
-                if pc.flat is not None:
-                    pc.prof = inflate.profile(pc.flat, pc.poly, thickness)
-            except Exception:
-                pc.flat = None
-        pieces = [p for p in pieces if p.flat is not None and p.prof is not None]
+        return parts, s, norm_geom, norm_pts
 
-        peak: dict[int, float] = {}
-        for pc in pieces:
-            peak[id(pc.part)] = max(peak.get(id(pc.part), 0.0), pc.prof.peak)
+    @staticmethod
+    def _stroke_paths(p: labels.PartSpec, s: float, norm_pts):
+        """(stroke, radius, resampled centre line) for every stroke build() turns into a tube."""
+        out = []
+        strokes = [(st, False) for st in p.tubes] + [(st, True) for st in p.outlines]
+        for st, outline in strokes:
+            r = max(st.radius * s, MIN_TUBE_R * (1.5 if outline else 1.0))
+            pts = tubes.resample(norm_pts(st.points), max(r * 1.5, 0.004), st.closed)
+            if len(pts) < 2:
+                continue
+            out.append((st, r, pts))
+        return out
+
+    def describe(self, svg: str) -> list[dict]:
+        """The parts build() would emit, in manifest order, from parsing alone (D-016)."""
+        parts, s, norm_geom, norm_pts = self._setup(svg)
+        pieces = self._pieces(parts, norm_geom)
+        out = []
+        for p in parts:
+            polys = [pc.poly for pc in pieces if pc.part is p]
+            boxes, area = [], 0.0
+            for q in polys:
+                boxes.append(q.bounds)
+                area += q.area
+            for _, r, pts in self._stroke_paths(p, s, norm_pts):
+                length = float(np.hypot(*np.diff(pts, axis=0).T).sum())
+                # Same test tubes.tube() fails on: a centre line with no length.
+                if length <= 1e-12:
+                    continue
+                lo, hi = pts.min(axis=0) - r, pts.max(axis=0) + r
+                boxes.append((lo[0], lo[1], hi[0], hi[1]))
+                area += length * 2 * r
+            if not boxes:
+                continue
+            b = np.asarray(boxes, float)
+            out.append({"name": p.name, "label": p.label or p.name,
+                        "color": self._dominant(p, self._visible_fill(p) if polys else None),
+                        "kind": "region" if p.regions else "tube",
+                        "bbox": [round(float(v), 5) for v in (b[:, 0].min(), b[:, 1].min(), b[:, 2].max(), b[:, 3].max())],
+                        "area": round(area, 6)})
+        return out
+
+    @staticmethod
+    def _visible_fill(p: labels.PartSpec) -> dict[str, float] | None:
+        # Mirrors _face_colors: a later member of the part paints over an earlier one.
+        try:
+            covered = None
+            acc: dict[str, float] = {}
+            for r in sorted(p.regions, key=lambda r: -r.index):
+                g = r.geom if covered is None else r.geom.difference(covered)
+                acc[r.fill] = acc.get(r.fill, 0.0) + g.area
+                covered = r.geom if covered is None else covered.union(r.geom)
+            return acc or None
+        except Exception:
+            return None
+
+    def build(self, svg: str, thickness: float = 1.0, layout: dict | None = None) -> tuple[bytes, list[dict]]:
+        parts, s, norm_geom, norm_pts = self._setup(svg)
+        plan = _read_layout(layout, {p.name for p in parts})
+        if plan is not None:
+            return self._build_layout(parts, s, norm_geom, norm_pts, thickness, plan)
+
+        pieces = self._mesh_pieces(self._pieces(parts, norm_geom), thickness)
+        peak = self._peaks(pieces)
         cap = PEAK_CAP * thickness
 
         visible: dict[int, dict[str, float]] = {}
@@ -131,22 +239,9 @@ class InflationBuilder:
             self._tally(visible.setdefault(id(pc.part), {}), pc.flat, fc[: len(pc.flat.faces)])
             surface_parts.append((blob.vertices, blob.faces))
 
-        surface = None
-        if surface_parts:
-            vs, fs, off = [], [], 0
-            for v, f in surface_parts:
-                vs.append(v)
-                fs.append(f + off)
-                off += len(v)
-            surface = trimesh.Trimesh(np.vstack(vs), np.vstack(fs), process=False)
-
+        surface = self._merge(surface_parts)
         for p in parts:
-            strokes = [(st, False) for st in p.tubes] + [(st, True) for st in p.outlines]
-            for st, outline in strokes:
-                r = max(st.radius * s, MIN_TUBE_R * (1.5 if outline else 1.0))
-                pts = tubes.resample(norm_pts(st.points), max(r * 1.5, 0.004), st.closed)
-                if len(pts) < 2:
-                    continue
+            for st, r, pts in self._stroke_paths(p, s, norm_pts):
                 center = tubes.drape(pts, r, surface, st.closed)
                 tm = tubes.tube(center, r, st.closed and len(pts) > 2)
                 if tm is None:
@@ -154,6 +249,144 @@ class InflationBuilder:
                 fc = np.tile(export.hex_to_rgb(st.color), (len(tm.faces), 1))
                 geo[id(p)].append((tm.vertices, tm.faces, tm.normals, fc))
 
+        return self._finish(parts, geo, visible)
+
+    def _build_layout(self, parts, s, norm_geom, norm_pts, thickness, plan) -> tuple[bytes, list[dict]]:
+        """Place each part at the depth the layout gives it, keeping the drawing's paint order
+        visible from the front (D-016)."""
+        pieces = self._mesh_pieces(self._pieces(parts, norm_geom), thickness)
+        peak = self._peaks(pieces)
+        cap = PEAK_CAP * thickness
+        unit = DEPTH_RANGE * thickness
+
+        visible: dict[int, dict[str, float]] = {}
+        field = _HeightField(floor=-np.inf)
+        geo: dict[int, list] = {id(p): [] for p in parts}
+        surface_parts, painted = [], []
+        owner = {id(pc.part): pc.part.name for pc in pieces}
+        half = {k: self._target_peak(pk, cap, plan.get(owner[k])) for k, pk in peak.items()}
+        # Unplanned parts start on the middle plane; _compact and the visibility rule below move them.
+        start = {k: unit * plan[owner[k]].z if owner[k] in plan else 0.0 for k in peak}
+        planes = self._compact(pieces, start, half)
+        centre: dict[int, float] = {}
+        for pc in sorted(pieces, key=lambda q: (q.depth, q.part.order)):
+            pk = peak[id(pc.part)]
+            if pk > 0:
+                pc.prof.scale *= half[id(pc.part)] / pk
+            c = planes[id(pc.part)]
+            h = pc.prof.scale * np.sqrt(pc.prof.u)
+            # The front view must still show what the SVG painted last, so a piece whose core would
+            # sit behind earlier fronts comes forward just enough; its rim may still tuck in.
+            core = ~pc.flat.boundary & (h >= CORE * h.max())
+            if core.any():
+                need = field.values(pc.flat.xy[core]) + CLEAR * thickness - (c + h[core])
+                need = need[np.isfinite(need)]
+                if len(need):
+                    c += max(0.0, float(np.percentile(need, 90)))
+            centre[id(pc.part)] = max(centre.get(id(pc.part), -np.inf), c)
+            blob = inflate.solid(pc.flat, pc.prof, c, back_ratio=1.0)
+            field.add(pc.flat, blob.front)
+            fc = self._face_colors(blob.face_xy, pc.members)
+            geo[id(pc.part)].append((blob.vertices, blob.faces, blob.normals, fc))
+            self._tally(visible.setdefault(id(pc.part), {}), pc.flat, fc[: len(pc.flat.faces)])
+            surface_parts.append((blob.vertices, blob.faces))
+            painted.append(np.full(len(blob.faces), pc.depth))
+
+        surface = self._merge(surface_parts)
+        order = np.concatenate(painted) if painted else np.zeros(0, int)
+        for p in parts:
+            pl = plan.get(p.name)
+            c = centre.get(id(p), unit * pl.z if pl else 0.0)
+            for st, r, pts in self._stroke_paths(p, s, norm_pts):
+                # A stroke rests on what was painted before it, as in the drawing; gaps between
+                # supports are bridged so a cord spans them instead of dropping to its plane.
+                center = tubes.drape(pts, r, surface, st.closed, allow=order <= st.index,
+                                     empty_z=c + r, bridge=True)
+                tm = tubes.tube(center, r, st.closed and len(pts) > 2)
+                if tm is None:
+                    continue
+                fc = np.tile(export.hex_to_rgb(st.color), (len(tm.faces), 1))
+                geo[id(p)].append((tm.vertices, tm.faces, tm.normals, fc))
+
+        return self._finish(parts, geo, visible)
+
+    @staticmethod
+    def _compact(pieces: list[_Piece], plane: dict[int, float], half: dict[int, float]) -> dict[int, float]:
+        """Keep the layout's front-to-back order but close the gaps it leaves, so the model reads
+        as one object and not an exploded view. The biggest part is the anchor; each next part,
+        biggest first, is clamped into a band around the planes of the placed parts it touches
+        in the drawing (or, touching none, the nearest one within reach)."""
+        foot: dict[int, list] = {}
+        for pc in pieces:
+            foot.setdefault(id(pc.part), []).append(pc.poly)
+        try:
+            shapes = {k: unary_union(v) for k, v in foot.items()}
+        except Exception:
+            return dict(plane)
+        out: dict[int, float] = {}
+        for k in sorted(shapes, key=lambda q: -shapes[q].area):
+            c, h = plane[k], half[k]
+            try:
+                dist = sorted((shapes[k].distance(shapes[q]), i, q) for i, q in enumerate(out))
+            except Exception:
+                dist = []
+            near = [q for d, _, q in dist if d <= TOUCH] or [q for d, _, q in dist[:1] if d <= REACH]
+            if near:
+                # With no band common to every neighbour, the biggest neighbour (placed first) wins.
+                near.sort(key=list(out).index)
+                bands = [(out[q] - SPREAD * (h + half[q]), out[q] + SPREAD * (h + half[q])) for q in near]
+                lo, hi = max(b[0] for b in bands), min(b[1] for b in bands)
+                if lo > hi:
+                    lo, hi = bands[0]
+                c = float(np.clip(c, lo, hi))
+            out[k] = c
+        # Clamping drags everything towards the anchor's plane; recentre so the model still
+        # turns about its middle, as the flat one does.
+        w = np.array([shapes[k].area for k in out])
+        mid = float(np.dot(w, list(out.values())) / w.sum()) if w.sum() > 0 else 0.0
+        return {k: v - mid for k, v in out.items()}
+
+    @staticmethod
+    def _target_peak(pk: float, cap: float, pl: _Place | None) -> float:
+        base = min(pk, cap) if cap > 0 else pk
+        if pl is None:
+            return base
+        if pl.form == "cord":
+            return max(pk, base * pl.depth)
+        return base * pl.depth * (SHEET_RATIO if pl.form == "sheet" else 1.0)
+
+    @staticmethod
+    def _mesh_pieces(pieces: list[_Piece], thickness: float) -> list[_Piece]:
+        total = sum(p.poly.area for p in pieces) or 1.0
+        for pc in pieces:
+            target = int(np.clip(FRONT_BUDGET * pc.poly.area / total, MIN_TRIS, MAX_TRIS))
+            try:
+                pc.flat = inflate.triangulate(pc.poly, inflate.max_triangle_area(pc.poly, target))
+                if pc.flat is not None:
+                    pc.prof = inflate.profile(pc.flat, pc.poly, thickness)
+            except Exception:
+                pc.flat = None
+        return [p for p in pieces if p.flat is not None and p.prof is not None]
+
+    @staticmethod
+    def _peaks(pieces: list[_Piece]) -> dict[int, float]:
+        peak: dict[int, float] = {}
+        for pc in pieces:
+            peak[id(pc.part)] = max(peak.get(id(pc.part), 0.0), pc.prof.peak)
+        return peak
+
+    @staticmethod
+    def _merge(surface_parts) -> trimesh.Trimesh | None:
+        if not surface_parts:
+            return None
+        vs, fs, off = [], [], 0
+        for v, f in surface_parts:
+            vs.append(v)
+            fs.append(f + off)
+            off += len(v)
+        return trimesh.Trimesh(np.vstack(vs), np.vstack(fs), process=False)
+
+    def _finish(self, parts, geo, visible) -> tuple[bytes, list[dict]]:
         out: list[export.PartMesh] = []
         for p in parts:
             items = geo[id(p)]
