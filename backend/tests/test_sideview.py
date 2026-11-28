@@ -255,3 +255,19 @@ def test_parts_cut_by_the_frame_keep_their_end_rows(knee):
     tibia = by_name(measure_side_view(*knee, "right"))["tibia"]["profile"]
     # the shaft is cut by the frame in both views: the bottom rows hold the drawn shaft depth
     assert tibia["half"][0] > 0.05
+
+
+# -- guards found on a live run (D-017) -----------------------------------------------
+
+def test_front_view_sent_as_side_view_is_not_measured():
+    front = (FIX / "f13_knee_front_view.svg").read_text()
+    layout, reg = analyse(front, front, "right")
+    assert reg is not None and layout is None
+    assert measure_side_view(front, front, "left") is None
+
+
+def test_real_side_view_is_not_taken_for_the_front():
+    front = (FIX / "f13_knee_front_view.svg").read_text()
+    side = (FIX / "f13_knee_side_view.svg").read_text()
+    layout = measure_side_view(front, side, "right")
+    assert layout and layout["depth_span"] > 0 and any("profile" in p for p in layout["parts"])

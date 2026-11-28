@@ -45,6 +45,10 @@ AMBIGUOUS_SCALE = 1.15
 AMBIGUOUS_OFFSET = 0.05
 # One generator, one canvas size: a scale outside this range is not the same frame.
 SCALE_RANGE = (0.5, 2.0)
+MIN_PROFILE_PARTS = 3
+# Left and right edges this close in both drawings, for every part that registered, mean one view
+# drawn twice. 0.03 is the builder's TOUCH: the distance at which outlines count as the same line.
+SAME_VIEW_TOL = 0.03
 MAX_REG_PARTS = 12       # 2^12 subsets stays well under the 0.3 s budget
 # Per-row profile (D-017). 64 rows over a part's height is a row every ~1-2% of the frame for a
 # bone, finer than F13's own outline detail, and 64 line cuts per part keep the whole pair under
@@ -338,11 +342,16 @@ def analyse(front_svg: str, side_svg: str, anterior: str, names: dict[str, str] 
     reg = register(front, side, shared)
     if reg is None:
         return None, None
+    if _same_view(front, side, reg):
+        return None, reg
     sx0, _, sx1, _ = side.content
     mid, half = (sx0 + sx1) / 2, (sx1 - sx0) / 2
     if half <= 1e-9:
         return None, reg
     sign = 1.0 if anterior == "right" else -1.0
+    # One number per part forgives a loose fit; a profile trusts it row by row, so it asks for
+    # more parts to agree than the two a registration can pass with (D-017).
+    rows_ok = len(reg.used) >= MIN_PROFILE_PARTS
     # Mapped pairs are measured but never fitted on: a wrong pair from Gemini could bend the fit or
     # make it ambiguous and so lose every measurement, and a map must not change what the shared
     # names alone measure. They pass the same per-part agreement test as a shared part (D-017).
@@ -361,14 +370,32 @@ def analyse(front_svg: str, side_svg: str, anterior: str, names: dict[str, str] 
         row = {"name": n, "z": round(float(np.clip(z, -1.0, 1.0)), 4),
                "depth": round(float(np.clip(depth, DEPTH_MIN, DEPTH_MAX)), 4),
                "form": "solid", "attached_to": [], "source": "side_view"}
-        prof = _profile(n, sn, front, side, reg, mid, sign)
+        prof = _profile(n, sn, front, side, reg, mid, sign) if rows_ok else None
         if prof is not None:
             row["profile"] = prof
         out.append(row)
     if sum(1 for n, sn in pairs[: len(reg.used)] if any(p["name"] == n for p in out)) < 2:
         return None, reg
-    return {"source": "side_view", "estimated": True, "side_anterior": anterior,
-            "depth_span": round(float(half / reg.scale), 4), "parts": out}, reg
+    layout = {"source": "side_view", "estimated": True, "side_anterior": anterior, "parts": out}
+    if rows_ok:
+        layout["depth_span"] = round(float(half / reg.scale), 4)
+    return layout, reg
+
+
+def _same_view(front: _View, side: _View, reg: Registration) -> bool:
+    """True when the "side" drawing shows its parts where the front drawing does, left to right.
+
+    Asked for a lateral view, F13 sometimes draws the front again (live, 2026-11-28: the request
+    named a torn ligament and came back as a second front view). Measured as a side view it would
+    report every part as deep as it is wide. A real side view cannot put every shared part at the
+    front view's own left and right edges (D-017)."""
+    if not reg.used:
+        return False
+    for n in reg.used:
+        f, s = front.named[n], side.named[n]
+        if abs(s[0] / reg.scale - f[0]) > SAME_VIEW_TOL or abs(s[2] / reg.scale - f[2]) > SAME_VIEW_TOL:
+            return False
+    return True
 
 
 def measure_side_view(front_svg: str, side_svg: str, anterior: str,
