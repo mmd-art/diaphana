@@ -196,6 +196,7 @@ Layout.parts[] adds  { "anchors": [ { "to": "femur", "at": "front | centre | bac
 - `anchors` is for cords: each entry names a part from `attached_to` and says where on it, front to back as the viewer of this picture sees it, the cord is fixed. It is Gemini's estimate (`estimated: true` covers it). The builder runs the cord from one anchor to the other in 3D; a cord with no usable anchor is laid on the surface as before.
 - `side_names` maps a front-view `Part.name` to the name the side view gives the same structure, where the two differ. It comes from Gemini, which is now shown both pictures as images, and is only used to pair parts for measuring.
 - `profile` is measured from the side view, never estimated: for rows `y` of the front picture (ascending, front-view units), `mid` is the centre of the part front to back and `half` is half its depth, both in the same units as `x` and `y` (larger side of the drawing = 2.0), positive `mid` towards the viewer.
+- `profile` and `depth_span` are only given when at least three parts named in both views agree on one registration, and never when the "side" picture shows its parts where the front picture does (F13 sometimes draws the front again). Otherwise the side view gives one `z` and `depth` per part as before, or nothing.
 - `depth_span` is half the subject's measured front-to-back extent in those units. When present, `z` = ±1 means ±`depth_span`, so measured and estimated parts share one scale.
 
 ```python
