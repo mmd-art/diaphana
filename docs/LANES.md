@@ -61,6 +61,7 @@ Run it: `node server/server.mjs`, then open http://localhost:8787. No install ne
 | F13 to 3D | Transcript to F13 request | Write the part names in the F13 request the way the anatomy data names them, so the 3D match is exact | Open |
 | Aikido side track | Everyone | Amina's overnight agent plants and fixes small security risks in `server/` and `web/` (D-013, issue #10). Pull with rebase often; tell Amina if a plant touches code you are changing | Open |
 | F13 to 3D | Everyone | Agree the demo diagnoses; the anatomy data has no knee ligaments (Q-011) | Open |
+| Amina (phone code) | F13 to 3D (`prototype/`) | On the code screen, show `r.body.error.message` when `/api/verify/check` answers 410 (`expired`). Today every non-429 failure says "That code is not right", so a patient with an expired code keeps retyping it instead of asking for a new one | Open |
 
 ## 6. Nobody owns these yet
 
