@@ -18,6 +18,8 @@ import math
 from dataclasses import dataclass, field
 
 import numpy as np
+import shapely
+from shapely import affinity
 from shapely.ops import unary_union
 
 from . import labels, parse
@@ -44,6 +46,16 @@ AMBIGUOUS_OFFSET = 0.05
 # One generator, one canvas size: a scale outside this range is not the same frame.
 SCALE_RANGE = (0.5, 2.0)
 MAX_REG_PARTS = 12       # 2^12 subsets stays well under the 0.3 s budget
+# Per-row profile (D-017). 64 rows over a part's height is a row every ~1-2% of the frame for a
+# bone, finer than F13's own outline detail, and 64 line cuts per part keep the whole pair under
+# the 0.3 s budget.
+PROFILE_ROWS = 64
+# Gaussian sigma along the rows, in rows: enough to remove the step a polygon vertex makes in a
+# row's extent, small enough (about 2% of a bone's height) to keep a condyle's bulge.
+PROFILE_SMOOTH = 1.5
+# A row cut shorter than this (front units) is a tangent touch at a rounded end, not a depth.
+MIN_ROW_SPAN = 0.004
+MAX_NAME_PAIRS = 200     # an untrusted map longer than any drawing's part list is not a map
 
 
 @dataclass
@@ -51,6 +63,7 @@ class _View:
     viewbox: tuple[float, float, float, float]
     named: dict[str, tuple[float, float, float, float]]   # part name -> minx, miny, maxx, maxy
     content: tuple[float, float, float, float]            # every part, named or not
+    shapes: dict = field(default_factory=dict)            # part name -> normalised footprint, slivers dropped
 
 
 @dataclass
@@ -76,26 +89,33 @@ def _view(svg: str) -> _View | None:
     minx, miny, w, h = parsed.viewbox
     s = 2.0 / max(w, h)
     cx, cy = minx + w / 2, miny + h / 2
-    named, every = {}, []
+    named, every, shapes = {}, [], {}
     for p in parts:
-        b = _robust_bounds(p)
-        if b is None:
+        g = _robust_shape(p)
+        if g is None:
             continue
-        x0, y0, x1, y1 = b
+        x0, y0, x1, y1 = g.bounds
         # Same affine as InflationBuilder.build: centred on the viewBox, y up, larger side = 2.0.
         nb = ((x0 - cx) * s, -(y1 - cy) * s, (x1 - cx) * s, -(y0 - cy) * s)
         every.append(nb)
         if id(p) in has_name:
             named[p.name] = nb
+            shapes[p.name] = g, (s, cx, cy)
     if not every:
         return None
     a = np.array(every)
     content = (float(a[:, 0].min()), float(a[:, 1].min()), float(a[:, 2].max()), float(a[:, 3].max()))
-    return _View(parsed.viewbox, named, content)
+    return _View(parsed.viewbox, named, content, shapes)
 
 
-def _robust_bounds(p: labels.PartSpec):
-    """Bounding box of the part's union, ignoring slivers.
+def _normalised(view: _View, name: str):
+    """The part's footprint in normalised units; built only for parts that get a profile."""
+    g, (s, cx, cy) = view.shapes[name]
+    return affinity.affine_transform(g, [s, 0, 0, -s, -cx * s, cy * s])
+
+
+def _robust_shape(p: labels.PartSpec):
+    """The part's union with slivers dropped (its bounds are the part's robust bounding box).
 
     A bbox of the union rather than an area-weighted spread: a side section often draws one part
     as several separated pieces (cartilage on two bones), and the part's front-to-back extent is
@@ -111,15 +131,16 @@ def _robust_bounds(p: labels.PartSpec):
     total = sum(g.area for g in pieces)
     if total <= 0:
         return None
-    b = unary_union([g for g in pieces if g.area >= MIN_PIECE_SHARE * total]).bounds
+    g = unary_union([g for g in pieces if g.area >= MIN_PIECE_SHARE * total])
+    b = g.bounds
     if not all(math.isfinite(v) for v in b) or b[2] <= b[0] or b[3] <= b[1]:
         return None
-    return b
+    return g
 
 
-def _edges(name: str, front: _View, side: _View):
+def _edges(name: str, front: _View, side: _View, side_name: str | None = None):
     """(part, front_y, side_y) for the part's bottom and top, skipping edges cut by the frame."""
-    f, s = front.named[name], side.named[name]
+    f, s = front.named[name], side.named[side_name or name]
     out = []
     for k in (1, 3):
         if abs(f[k] - front.content[k]) <= CUT_TOL or abs(s[k] - side.content[k]) <= CUT_TOL:
@@ -238,7 +259,73 @@ def register(front: _View, side: _View, shared: list[str]) -> Registration | Non
     return Registration(best.a, best.b, best.rms, mode, sorted(used), dropped, best.edges)
 
 
-def analyse(front_svg: str, side_svg: str, anterior: str):
+def _pairs(names, front: _View, side: _View, shared: list[str]) -> dict[str, str]:
+    """The usable entries of an untrusted front-to-side name map (D-017).
+
+    An exactly shared name wins over a mapped one: F13 naming the part the same way in both
+    drawings is evidence, a map from Gemini is a reading of them.
+    """
+    if not isinstance(names, dict):
+        return {}
+    out = {}
+    for k, v in itertools.islice(names.items(), MAX_NAME_PAIRS):
+        if isinstance(k, str) and isinstance(v, str) and k in front.named and v in side.named and k not in shared:
+            out[k] = v
+    return out
+
+
+def _checked(name: str, side_name: str, front: _View, side: _View, reg: Registration) -> bool:
+    """The same agreement test register() applies to shared parts it did not fit on."""
+    obs = _edges(name, front, side, side_name)
+    if not obs:
+        return False   # every edge cut by the frame: nothing shows the pair is one structure
+    miss = [abs((sy - (reg.scale * fy + reg.offset)) / reg.scale) for _, fy, sy in obs]
+    return float(np.mean(miss)) <= MAX_PART_MISS
+
+
+def _smooth(v: np.ndarray, sigma: float) -> np.ndarray:
+    r = int(math.ceil(3 * sigma))
+    if r < 1 or len(v) < 3:
+        return v
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2)
+    k /= k.sum()
+    return np.convolve(np.pad(v, r, mode="edge"), k, mode="valid")
+
+
+def _profile(name: str, side_name: str, front: _View, side: _View, reg: Registration,
+             centre: float, sign: float) -> dict | None:
+    """Front-to-back centre and half depth of a part, row by row, in front-view units (D-017)."""
+    f0, f1 = front.named[name][1], front.named[name][3]
+    if f1 - f0 <= 1e-9:
+        return None
+    geom = _normalised(side, side_name)
+    fy = np.linspace(f0, f1, PROFILE_ROWS)
+    sy = reg.scale * fy + reg.offset
+    x0, x1 = side.content[0] - 1.0, side.content[2] + 1.0
+    cuts = shapely.intersection(geom, shapely.linestrings([[(x0, y), (x1, y)] for y in sy]))
+    b = shapely.bounds(cuts)   # NaN where the row misses the part
+    # The outer span, not the pieces: a section cuts a curved or hollow part (a ring, cartilage
+    # lining two bones, an outline-only part) more than once, and the solid built from the front
+    # outline has one cross-section per row, which must reach both of the part's faces (D-017).
+    lo, hi = b[:, 0], b[:, 2]
+    ok = np.isfinite(lo) & np.isfinite(hi) & ((hi - lo) / reg.scale >= MIN_ROW_SPAN)
+    if ok.sum() < 2:
+        return None
+    mid = sign * ((lo + hi) / 2 - centre) / reg.scale
+    half = (hi - lo) / 2 / reg.scale
+    # Rows the side view does not cover take the nearest covered row (np.interp holds the ends and
+    # bridges gaps): past a frame cut the bone continues as it was drawn last, and a registration
+    # residual must not pinch a part's end to nothing (D-017).
+    mid = np.interp(fy, fy[ok], mid[ok])
+    half = np.interp(fy, fy[ok], half[ok])
+    mid, half = _smooth(mid, PROFILE_SMOOTH), _smooth(half, PROFILE_SMOOTH)
+    if not (np.isfinite(mid).all() and np.isfinite(half).all()):
+        return None
+    return {"y": [round(float(v), 4) for v in fy], "mid": [round(float(v), 4) for v in mid],
+            "half": [round(float(max(v, 0.0)), 4) for v in half]}
+
+
+def analyse(front_svg: str, side_svg: str, anterior: str, names: dict[str, str] | None = None):
     """(partial Layout | None, Registration | None): measure_side_view with its working; may raise."""
     if anterior not in ("left", "right"):
         return None, None
@@ -256,27 +343,42 @@ def analyse(front_svg: str, side_svg: str, anterior: str):
     if half <= 1e-9:
         return None, reg
     sign = 1.0 if anterior == "right" else -1.0
+    # Mapped pairs are measured but never fitted on: a wrong pair from Gemini could bend the fit or
+    # make it ambiguous and so lose every measurement, and a map must not change what the shared
+    # names alone measure. They pass the same per-part agreement test as a shared part (D-017).
+    pairs = [(n, n) for n in reg.used]
+    pairs += [(n, sn) for n, sn in sorted(_pairs(names, front, side, shared).items())
+              if _checked(n, sn, front, side, reg)]
     out = []
-    for n in reg.used:
-        f, s = front.named[n], side.named[n]
+    for n, sn in pairs:
+        f, s = front.named[n], side.named[sn]
         front_w = f[2] - f[0]
         side_w = (s[2] - s[0]) / reg.scale
         z = sign * ((s[0] + s[2]) / 2 - mid) / half
         depth = side_w / front_w if front_w > 1e-9 else float("nan")
         if not (math.isfinite(z) and math.isfinite(depth)):
             continue
-        out.append({"name": n, "z": round(float(np.clip(z, -1.0, 1.0)), 4),
-                    "depth": round(float(np.clip(depth, DEPTH_MIN, DEPTH_MAX)), 4),
-                    "form": "solid", "attached_to": [], "source": "side_view"})
-    if len(out) < 2:
+        row = {"name": n, "z": round(float(np.clip(z, -1.0, 1.0)), 4),
+               "depth": round(float(np.clip(depth, DEPTH_MIN, DEPTH_MAX)), 4),
+               "form": "solid", "attached_to": [], "source": "side_view"}
+        prof = _profile(n, sn, front, side, reg, mid, sign)
+        if prof is not None:
+            row["profile"] = prof
+        out.append(row)
+    if sum(1 for n, sn in pairs[: len(reg.used)] if any(p["name"] == n for p in out)) < 2:
         return None, reg
-    return {"source": "side_view", "estimated": True, "side_anterior": anterior, "parts": out}, reg
+    return {"source": "side_view", "estimated": True, "side_anterior": anterior,
+            "depth_span": round(float(half / reg.scale), 4), "parts": out}, reg
 
 
-def measure_side_view(front_svg: str, side_svg: str, anterior: str) -> dict | None:
-    """A partial Layout measured from the side view, or None when the views cannot be trusted (D-016)."""
+def measure_side_view(front_svg: str, side_svg: str, anterior: str,
+                      names: dict[str, str] | None = None) -> dict | None:
+    """A partial Layout measured from the side view, or None when the views cannot be trusted (D-016).
+
+    `names` maps a front part name to the side view's name for the same structure (D-017).
+    """
     try:
-        layout, _ = analyse(front_svg, side_svg, anterior)
+        layout, _ = analyse(front_svg, side_svg, anterior, names)
         return layout
     except Exception:
         return None  # odd input from a vendor must never cost the picture its default depth

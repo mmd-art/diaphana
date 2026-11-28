@@ -54,7 +54,8 @@ def test_layout_shape_matches_contract():
     assert out["source"] == "side_view" and out["estimated"] is True and out["side_anterior"] == "right"
     assert set(by_name(out)) == {"block_a", "block_b", "block_c"}
     for p in out["parts"]:
-        assert set(p) == {"name", "z", "depth", "form", "attached_to", "source"}
+        # "profile" is the D-017 addition; every D-016 key is unchanged
+        assert set(p) - {"profile"} == {"name", "z", "depth", "form", "attached_to", "source"}
         assert p["form"] == "solid" and p["attached_to"] == [] and p["source"] == "side_view"
         assert -1 <= p["z"] <= 1 and 0.2 <= p["depth"] <= 2.5
 
@@ -181,3 +182,76 @@ def test_real_pair_flips_with_anterior_and_is_fast(knee):
     for n in right:
         assert left[n]["z"] == pytest.approx(-right[n]["z"])
         assert left[n]["depth"] == right[n]["depth"]
+
+
+KNEE_NAMES = {"lateral_meniscus": "meniscus", "medial_meniscus": "meniscus"}
+
+
+def _well_formed(prof):
+    y, mid, half = prof["y"], prof["mid"], prof["half"]
+    assert len(y) == len(mid) == len(half) >= 40
+    assert all(b > a for a, b in zip(y, y[1:]))
+    assert all(math.isfinite(v) for v in y + mid + half)
+    assert all(h >= 0 for h in half)
+
+
+def test_toy_profile_is_the_side_block():
+    out = measure_side_view(FRONT, side(), "right")
+    assert out["depth_span"] == pytest.approx((380 - 60) / 2 * 2 / 400, rel=0.03)
+    for p in out["parts"]:
+        _well_formed(p["profile"])
+        # a rectangle in the side view has the same depth on every row: its depth over its front width
+        n = p["name"].replace("_", "-")
+        half = DEPTHS[n] * FRONT_W[n] / 400
+        assert max(p["profile"]["half"]) == pytest.approx(half, rel=0.06)
+        # mid times depth_span's scale is z: the bounding-box centre is the row centre here
+        assert p["profile"]["mid"][len(p["profile"]["mid"]) // 2] == pytest.approx(p["z"] * out["depth_span"], abs=0.01)
+
+
+def test_real_knee_profiles(knee):
+    out = measure_side_view(*knee, "right")
+    assert 0.2 < out["depth_span"] < 0.5   # side drawing spans about a third of the frame width
+    parts = by_name(out)
+    for n in ("femur", "tibia"):
+        prof = parts[n]["profile"]
+        _well_formed(prof)
+        assert max(prof["half"]) <= out["depth_span"] + 1e-6
+        assert all(abs(m) <= out["depth_span"] for m in prof["mid"])
+    # the femur is deeper at its condyles (bottom rows) than at its shaft (top rows)
+    fh = parts["femur"]["profile"]["half"]
+    assert max(fh[:20]) > 1.5 * fh[-1]
+
+
+def test_profile_mid_flips_with_anterior(knee):
+    r = by_name(measure_side_view(*knee, "right"))["tibia"]["profile"]
+    l = by_name(measure_side_view(*knee, "left"))["tibia"]["profile"]
+    assert l["half"] == r["half"]
+    assert l["mid"] == pytest.approx([-m for m in r["mid"]], abs=2e-4)
+
+
+def test_names_pair_the_menisci(knee):
+    plain = measure_side_view(*knee, "right")
+    out = measure_side_view(*knee, "right", KNEE_NAMES)
+    parts = by_name(out)
+    for n in KNEE_NAMES:
+        assert parts[n]["source"] == "side_view"
+        _well_formed(parts[n]["profile"])
+        assert 0.2 <= parts[n]["depth"] <= 2.5
+    # mapped pairs are measured, never fitted on: the shared parts measure exactly as without them
+    assert [p for p in out["parts"] if p["name"] not in KNEE_NAMES] == plain["parts"]
+
+
+@pytest.mark.parametrize("names", [
+    None, "meniscus", ["a"], {"lateral_meniscus": 3}, {1: "meniscus"},
+    {"no_such_part": "meniscus"}, {"lateral_meniscus": "no_such_part"},
+    {"patella": "femur"},          # an exactly shared name is never re-paired
+    {"fibula": "joint_capsule"},   # exists in both, but sits elsewhere: fails the agreement test
+])
+def test_junk_names_are_ignored(knee, names):
+    assert measure_side_view(*knee, "right", names) == measure_side_view(*knee, "right")
+
+
+def test_parts_cut_by_the_frame_keep_their_end_rows(knee):
+    tibia = by_name(measure_side_view(*knee, "right"))["tibia"]["profile"]
+    # the shaft is cut by the frame in both views: the bottom rows hold the drawn shaft depth
+    assert tibia["half"][0] > 0.05
