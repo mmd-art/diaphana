@@ -1,0 +1,38 @@
+.tibia-visit {position:relative;display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:100%;height:100dvh;min-height:440px;background:#f1f2ef;color:#263746;font-family:Inter,system-ui,sans-serif}
+.tibia-heading,.tibia-controls {position:relative;z-index:2;background:#fafbf8}
+.tibia-heading {display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:14px clamp(16px,4vw,52px);border-bottom:1px solid #d5dbd7}
+.tibia-heading a,.tibia-actions a {display:inline-flex;align-items:center;gap:.35rem;font-size:.85rem;color:#4d626c;text-decoration:underline;text-underline-offset:3px}
+.tibia-heading h1 {font-size:clamp(1.4rem,3vw,2.15rem);margin:2px 0 0;letter-spacing:-.035em}
+.tibia-visit button {display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-height:44px;padding:7px 14px;border-radius:8px;font:inherit;font-size:.88rem;color:inherit;cursor:pointer}
+.tibia-visit button:disabled {opacity:.5}
+.tibia-toggle,.tibia-steps {display:flex;align-items:center;gap:3px}
+.tibia-toggle {border:1px solid #ced6d3;border-radius:10px;padding:2px}
+.tibia-visit button[aria-pressed=true],.tibia-actions .tibia-play {background:#284954;color:white}
+.tibia-view {position:relative;overflow:hidden;display:grid;place-items:center;min-height:0}
+.tibia-view .scene,.tibia-diagram {height:100%;width:100%;inset:0}
+.tibia-view canvas {touch-action:none}
+.tibia-visit .tibia-frame {position:absolute;bottom:12px;right:clamp(14px,4vw,52px);background:#fff;border:1px solid #ccd5d3;color:#314d57}
+.tibia-diagram {max-width:680px}
+.tibia-callout path {fill:none;stroke:#627784;stroke-width:1.2}
+.tibia-callout circle {fill:#405966}
+.tibia-callout text {fill:#304552;font-size:14px;font-family:inherit}
+.tibia-controls {border-top:1px solid #d5dbd7;padding:12px max(16px,calc((100vw - 820px) / 2)) max(12px,env(safe-area-inset-bottom))}
+.tibia-steps {justify-content:space-between;border-bottom:1px solid #dce1dc;padding-bottom:6px}
+.tibia-steps button {flex:1}
+.tibia-caption {font-size:clamp(1rem,2vw,1.25rem);margin:9px 0 10px;line-height:1.35}
+.tibia-actions,.tibia-link {display:flex;align-items:center;gap:8px}
+.tibia-actions button {border:1px solid #bdcac8}
+.tibia-actions a {margin-left:auto;font-size:.78rem}
+.tibia-link {margin-top:6px;font-size:.82rem}
+.tibia-link input {flex:1;min-width:0;border:1px solid #bdcac8;border-radius:5px;padding:4px}
+.tibia-fallback {position:absolute;bottom:4px;background:#fff;padding:4px}
+@media(max-width:570px){.tibia-heading{padding:8px 14px}.tibia-controls{padding-top:7px}.tibia-steps button{padding:3px 5px;font-size:.8rem}.tibia-caption{min-height:2.7em}.tibia-actions{flex-wrap:wrap}.tibia-actions button{padding:5px 9px}.tibia-actions a{font-size:.72rem}.tibia-link input{font-size:16px}}
+@media(max-height:530px){.tibia-visit{min-height:335px}.tibia-heading,.tibia-controls{padding-block:4px}.tibia-caption{min-height:0;margin:2px 0}.tibia-heading h1{font-size:1.2rem}.tibia-steps{padding:0}}
+
+.tibia-anchors {position:absolute;inset:0;z-index:1;pointer-events:none}
+.tibia-anchors span {position:absolute;transform:translateY(-50%);padding:3px 7px 3px 32px;color:#294350;font:550 12px/1.3 Inter,system-ui,sans-serif;white-space:nowrap;text-shadow:0 0 5px #fff,0 0 3px #fff}
+.tibia-anchors span::before {content:'';position:absolute;left:2px;top:50%;width:26px;height:1px;background:#536e7b}
+.tibia-anchors span::after {content:'';position:absolute;left:-2px;top:calc(50% - 2px);width:5px;height:5px;background:#496778;border-radius:50%}
+.tibia-anchors .to-left {transform:translate(-100%,-50%);padding:3px 32px 3px 7px}
+.tibia-anchors .to-left::before {left:auto;right:2px}
+.tibia-anchors .to-left::after {left:auto;right:-2px}

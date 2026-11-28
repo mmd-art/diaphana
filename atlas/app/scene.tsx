@@ -8,10 +8,14 @@ import {createExplosionLayout} from './explosion-layout';
 import {decodeModelResponse} from './model-download';
 import {attachMovement,sharedMovement} from "./visitMovement";
 import {MODES,MODE_LABEL,type KneeMode} from "../../web/src/body3d/kneeDrag/drag";
+import {fractureMeshes} from './tibia/meshes';
+import type {TibiaModel} from './tibia/model';
 import {PointerTap} from './pointer-tap';
 import {SYSTEMS,type Atlas,type BodyLabel,type CaseMark,type SceneState} from './anatomy';
-interface Props {atlas:Atlas;state:SceneState;onSelect:(id:string,region:string|null)=>void;onProgress:(n:number)=>void;onError:(s:string)=>void}
-export default function AnatomyScene({atlas,state,onSelect,onProgress,onError}:Props){
+interface Props {fracture?:{model:TibiaModel;time:number;wide:boolean};atlas:Atlas;state:SceneState;onSelect:(id:string,region:string|null)=>void;onProgress:(n:number)=>void;onError:(s:string)=>void}
+export default function AnatomyScene({atlas,state,onSelect,onProgress,onError,fracture}:Props){
+ const fractureLabels=useRef<HTMLDivElement>(null);
+ const fractureRef=useRef(fracture);fractureRef.current=fracture;
  const shared=useMemo(()=>sharedMovement(new URL(location.href)),[]);
  const replayButton=useRef<HTMLButtonElement>(null), motionRef=useRef<ReturnType<typeof attachMovement>>(null);
  const [motionMode,setMotionMode]=useState<KneeMode|null>(null);
@@ -27,7 +31,11 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError}:P
   try{renderer=new T.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});}catch{onError('This browser could not start the 3D viewer. Please try a browser with WebGL enabled.');return;}
   renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<768?1.5:2));renderer.setClearColor('#f2f3f3');renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;el.appendChild(renderer.domElement);
   renderer.domElement.setAttribute('aria-label','Interactive human anatomy. Drag to orbit, pinch or scroll to zoom, and tap a structure to inspect it.');
+  const fractureModel=fractureRef.current?.model;
+  const fractureArt=fractureModel ? fractureMeshes(fractureModel) : null;
+  let fractureTime=-1, previousWide:boolean|undefined;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(34,1,.005,100),controls=new OrbitControls(camera,renderer.domElement);
+  if(fractureArt)scene.add(fractureArt.root);
   camera.position.set(1.4,1.05,3.6);controls.target.set(0,.85,0);controls.enableDamping=true;controls.dampingFactor=.085;controls.minDistance=.07;controls.maxDistance=40;controls.maxPolarAngle=Math.PI*.96;controls.addEventListener('change',()=>{dirty=true;});
   const pmrem=new T.PMREMGenerator(renderer),room=new RoomEnvironment(),env=pmrem.fromScene(room,.04);scene.environment=env.texture;room.dispose();pmrem.dispose();
   scene.add(new T.HemisphereLight(0xffffff,0xa7acb2,1.05));
@@ -76,7 +84,7 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError}:P
   let caseKey='',caseRegion:string|null=null,caseMeshes:T.Mesh[]=[],caseMarks=new Map<string,CaseMark['kind']>(),caseAmount=0,caseTarget=0,hiddenParts=new Set<number>();
   let fly:{from:T.Vector3;to:T.Vector3;fromT:T.Vector3;toT:T.Vector3;t:number}|null=null;
   const bodyOpacity=new Map([...mats].map(([k,m])=>[k,(m as T.MeshStandardMaterial).opacity]));
-  fetch('/anatomy/regions.json',{signal:abort.signal}).then(r=>r.ok?r.json():null).then(j=>{regions=j as typeof regions;lastState=null;}).catch(()=>{});
+  if(!fractureModel)fetch('/anatomy/regions.json',{signal:abort.signal}).then(r=>r.ok?r.json():null).then(j=>{regions=j as typeof regions;lastState=null;}).catch(()=>{});
   const loadPack=(name:string)=>{
    if(!packs.has(name))packs.set(name,Promise.all([new GLTFLoader().loadAsync(`/anatomy/${name}.glb`),fetch(`/anatomy/${name}.manifest.json`).then(r=>r.json())]).then(([g,man])=>{
     packInfo.set(name,Object.fromEntries((man as {id:string;group:string;label:string}[]).map(p=>[p.id,p])));
@@ -119,14 +127,17 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError}:P
    if(!to){fit(latest.current.view,amount);to={pos:camera.position.clone(),target:controls.target.clone()};camera.position.copy(from);controls.target.copy(fromT);}
    controls.maxDistance=Math.max(controls.maxDistance,8);fly={from,to:to.pos,fromT,toT:to.target,t:0};
   };
+  const chunkIds=fractureModel ? [...new Set(atlas.parts.filter(p=>p.system==='skeletal').map(p=>p.chunk))] : atlas.chunks.map((_,i)=>i);
   let loaded=0;
   const loadChunk=async(ci:number)=>{
    const chunk=atlas.chunks[ci],compressed=!!chunk.gzip&&typeof DecompressionStream!=='undefined';
    const modelPath=(compressed?chunk.gzip!:chunk.url).replace(/^\//,'');
-   const response=await fetch(modelPath,{signal:abort.signal});const buffer=await decodeModelResponse(response,chunk.bytes,compressed);if(disposed)return;
+   const buffer=ci===fractureModel?.part.chunk ? fractureModel.buffer :
+    await decodeModelResponse(await fetch(modelPath,{signal:abort.signal}),chunk.bytes,compressed);
+   if(disposed)return;
    const groups=new Map<string,T.BufferGeometry[]>();
    atlas.parts.forEach((p,i)=>{
-    if(p.chunk!==ci)return;
+    if(p.chunk!==ci || (fractureModel && (p.system!=='skeletal' || p.id===fractureModel.part.id)))return;
     const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(buffer,p.positions,p.vertexCount*3),3));
     // GPU normalized signed-short normals keep the complete atlas compact in memory.
     g.setAttribute('normal',new T.BufferAttribute(new Int16Array(buffer,p.normals,p.vertexCount*3),3,true));g.setIndex(new T.BufferAttribute(new Uint32Array(buffer,p.indices,p.indexCount),1));
@@ -135,9 +146,9 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError}:P
     const list=groups.get(p.system)??[];list.push(g);groups.set(p.system,list);
    });
    groups.forEach((gs,system)=>{const geometry=mergeGeometries(gs,false);if(!geometry)throw new Error('Could not assemble anatomy geometry.');geometries.push(geometry);const mesh=new T.Mesh(geometry,mats.get(system as never));mesh.frustumCulled=false;scene.add(mesh);});
-   lastState=null;loaded++;onProgress(Math.round(loaded/atlas.chunks.length*100));dirty=true;
+   lastState=null;loaded++;onProgress(Math.round(loaded/chunkIds.length*100));dirty=true;
   };
-  (async()=>{try{let cursor=0;await Promise.all(Array.from({length:3},async()=>{while(cursor<atlas.chunks.length){const i=cursor++;await loadChunk(i);}}));if(!disposed){ready=true;dirty=true;}}catch(e){if(!disposed)onError(e instanceof Error?e.message:'Could not load the anatomy.');}})();
+  (async()=>{try{let cursor=0;await Promise.all(Array.from({length:3},async()=>{while(cursor<chunkIds.length){const i=chunkIds[cursor++];await loadChunk(i);}}));if(!disposed){ready=true;dirty=true;}}catch(e){if(!disposed)onError(e instanceof Error?e.message:'Could not load the anatomy.');}})();
   const fit=(view:string,extent=0)=>{
    const aspect=camera.aspect,mobile=el.clientWidth<768,normalDistance=mobile?Math.max(4.5,1.8*el.clientHeight/Math.max(160,el.clientHeight-350)/(2*Math.tan(T.MathUtils.degToRad(camera.fov/2)))):4;
    const reservedHeight=mobile?350:270;const availableAspect=Math.max(.35,(el.clientWidth-(mobile?40:340))/Math.max(160,el.clientHeight-reservedHeight));const atlasDistance=Math.max(packingHeight,packingWidth/availableAspect)/(2*Math.tan(T.MathUtils.degToRad(camera.fov/2)))*(el.clientHeight/Math.max(160,el.clientHeight-reservedHeight))*1.08;
@@ -145,7 +156,7 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError}:P
    const direction=view==='front'?new T.Vector3(0,.02,1):view==='back'?new T.Vector3(0,.02,-1):view==='side'?new T.Vector3(1,.02,0):new T.Vector3(.35,.06,1).normalize();
    controls.target.set(extent>.1&&el.clientWidth>767?-packingWidth*.12:0,extent>.1||mobile?.85:.68,0);camera.position.copy(controls.target).addScaledVector(direction,distance);controls.update();dirty=true;
   };
-  const resize=()=>{layoutKey='';lastState=null;renderer.setPixelRatio(Math.min(devicePixelRatio,el.clientWidth<768||el.clientHeight<600?1.5:2));camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix();renderer.setSize(el.clientWidth,el.clientHeight);fit(latest.current.view,amount);};const observer=new ResizeObserver(resize);observer.observe(el);
+  const resize=()=>{previousWide=undefined;layoutKey='';lastState=null;renderer.setPixelRatio(Math.min(devicePixelRatio,el.clientWidth<768||el.clientHeight<600?1.5:2));camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix();renderer.setSize(el.clientWidth,el.clientHeight);fit(latest.current.view,amount);};const observer=new ResizeObserver(resize);observer.observe(el);
   const raycaster=new T.Raycaster(),pointer=new T.Vector2(),tap=new PointerTap(),worldBox=new T.Box3(),hitPoint=new T.Vector3();
   const down=(e:PointerEvent)=>{hover.hidden=true;tap.down(e.pointerId,e.clientX,e.clientY,e.pointerType==='touch'?12:5);};
   const move=(e:PointerEvent)=>{tap.move(e.pointerId,e.clientX,e.clientY);if(e.buttons||amount<.5||e.pointerType==='touch'){hover.hidden=true;return;}const rect=el.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top,index=findTarget(x,y,12);hover.hidden=index<0;renderer.domElement.style.cursor=index<0?'grab':'pointer';if(index>=0){hover.textContent=atlas.parts[index].name;hover.style.left=`${Math.max(8,Math.min(x+14,el.clientWidth-260))}px`;hover.style.top=`${Math.max(8,Math.min(y+18,el.clientHeight-55))}px`;}};
@@ -229,6 +240,23 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError}:P
     }else if(lastIsolate){camera.clearViewOffset();fit(s.view,amount);}
     lastIsolate=isolateKey;
    }
+   const lesson=fractureRef.current;
+   if(lesson && fractureArt) {
+    if(lesson.time!==fractureTime){fractureTime=lesson.time;fractureArt.update(fractureTime);dirty=true;}
+    if(lesson.wide!==previousWide){
+     const first=previousWide===undefined;
+     previousWide=lesson.wide;
+     const context=mats.get('skeletal')!;
+     context.transparent=true;context.opacity=lesson.wide ? .62 : .19;context.depthWrite=false;
+     const target=lesson.wide?new T.Vector3(0,.84,0):lesson.model.cut.center.clone();
+     const span=lesson.wide?1.81:lesson.model.length*1.24;
+     const distance=span/(2*Math.tan(T.MathUtils.degToRad(camera.fov/2)))*Math.max(1,.50/camera.aspect);
+     const pos=target.clone().addScaledVector(new T.Vector3(.17,.04,1).normalize(),distance);
+     if(first||matchMedia('(prefers-reduced-motion: reduce)').matches){fly=null;camera.position.copy(pos);controls.target.copy(target);controls.update();}
+     else flyTo({target,pos});
+     dirty=true;
+    }
+   }
    applyCase(replayCase ?? s.case);
    movement?.update(dt);
    if(fly){fly.t=Math.min(1,fly.t+dt/1.5);const e=fly.t<.5?4*fly.t**3:1-(-2*fly.t+2)**3/2;camera.position.lerpVectors(fly.from,fly.to,e);controls.target.lerpVectors(fly.fromT,fly.toT,e);if(fly.t>=1)fly=null;dirty=true;}
@@ -237,15 +265,30 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError}:P
    if(caseMeshes.length&&(caseAmount>0||caseTarget>0)){const pulse=.5+.5*Math.sin(clock.elapsedTime*4);caseMeshes.forEach(o=>{const m=o.material as T.MeshStandardMaterial,mark=caseMarks.get(o.name);m.opacity=(m.userData.target??m.userData.base)*caseAmount;m.visible=m.opacity>.005;m.emissive.copy(mark&&caseTarget?markColors[mark]:black);m.emissiveIntensity=mark==='suggested'?.08:mark?.2+.5*pulse:0;});dirty=true;}
    caseRoot.visible=caseAmount>.005;
    controls.enableRotate=amount<.8;controls.mouseButtons.LEFT=amount<.8?T.MOUSE.ROTATE:T.MOUSE.PAN;controls.touches.ONE=amount<.8?T.TOUCH.ROTATE:T.TOUCH.PAN;ground.visible=platform.visible=ring.visible=innerRing.visible=amount<.5&&!s.isolate;markers.visible=amount>.75;controls.autoRotate=s.rotate&&!s.isolate&&amount<.4;controls.autoRotateSpeed=.65;controls.update();if(controls.autoRotate)dirty=true;
+   if(dirty && fractureModel && fractureLabels.current){
+    const anchors=[fractureModel.cut.center,fractureModel.nail[8],fractureModel.locks[0].to];
+    Array.from(fractureLabels.current.children).forEach((node,i)=>{
+     const tag=node as HTMLElement;
+     projected.copy(anchors[i]).project(camera);
+     const x=(projected.x+1)*el.clientWidth/2,y=(1-projected.y)*el.clientHeight/2;
+     tag.hidden=!!lesson?.wide || fractureTime<[0,1.7,2.45][i] || projected.z< -1 || projected.z>1 || x<0 || x>el.clientWidth || y<12 || y>el.clientHeight-16;
+     if(!tag.hidden){
+      tag.style.left=x+'px';tag.style.top=y+'px';
+      tag.classList.toggle('to-left',x>el.clientWidth-tag.offsetWidth-28);
+     }
+    });
+   }
    const updateLabel=dirty||s.label!==lastLabel;
    if(dirty){renderer.render(scene,camera);targets=[];if(amount>.45){const hasSolid=atlas.parts.some((p,i)=>p.system!=='integumentary'&&data[i*4+3]>.5);atlas.parts.forEach((p,i)=>{if(data[i*4+3]<.5||(hasSolid&&p.system==='integumentary'))return;let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;for(let corner=0;corner<8;corner++){projected.set(p.bounds[(corner&1)?1:0][0]+data[i*4],p.bounds[(corner&2)?1:0][1]+data[i*4+1],p.bounds[(corner&4)?1:0][2]+data[i*4+2]).project(camera);const x=(projected.x+1)*el.clientWidth/2,y=(1-projected.y)*el.clientHeight/2;left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}projected.copy(centers[i]).add(new T.Vector3(data[i*4],data[i*4+1],data[i*4+2])).project(camera);if(projected.z< -1||projected.z>1)return;targets.push({index:i,x:(projected.x+1)*el.clientWidth/2,y:(1-projected.y)*el.clientHeight/2,left,right,top,bottom});});}dirty=false;}
    if(updateLabel){positionLabel(s.label,s.case?.region??null);lastLabel=s.label;}
 
   };animate();
+  const cancelFractureFlight=()=>{if(fractureArt)fly=null;};controls.addEventListener('start',cancelFractureFlight);
   const contextLost=(e:Event)=>{e.preventDefault();onError('The 3D session was paused by your device. Reload to continue.');};renderer.domElement.addEventListener('webglcontextlost',contextLost);
-  return()=>{disposed=true;motionRef.current=null;movement?.dispose();abort.abort();cancelAnimationFrame(frame);observer.disconnect();controls.dispose();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());scene.traverse(o=>{if(o instanceof T.Mesh&&!geometries.includes(o.geometry)){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose());}});env.dispose();partTexture.dispose();selectionTexture.dispose();markerGeometry.dispose();markerMaterial.dispose();hover.remove();renderer.dispose();renderer.domElement.remove();};
+  return()=>{disposed=true;fractureArt?.dispose();motionRef.current=null;movement?.dispose();abort.abort();cancelAnimationFrame(frame);observer.disconnect();controls.dispose();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());scene.traverse(o=>{if(o instanceof T.Mesh&&!geometries.includes(o.geometry)){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose());}});env.dispose();partTexture.dispose();selectionTexture.dispose();markerGeometry.dispose();markerMaterial.dispose();hover.remove();renderer.dispose();renderer.domElement.remove();};
  },[atlas]);
  return <div className="scene" ref={host}>
+  {fracture&&<div className="tibia-anchors" ref={fractureLabels} aria-hidden="true">{["Fracture","Nail","Locking screw"].map(name=><span key={name} hidden>{name}</span>)}</div>}
   {shared && <div className="visit-replay" aria-label="Recorded knee movement">
    {shared.events ? <><div role="group" aria-label="Compare ligaments">{MODES.map(m=><button key={m} type="button" disabled={!motionMode} aria-pressed={motionMode===m} onClick={()=>motionRef.current?.select(m)}>{MODE_LABEL[m]}</button>)}</div><button type="button" ref={replayButton} disabled={!motionMode}>Replay doctor’s movement</button><small>Drag the shin to try it. Movement is exaggerated.</small></> : <small>This replay link is incomplete.</small>}
   </div>}
