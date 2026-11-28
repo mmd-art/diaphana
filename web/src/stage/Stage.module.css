@@ -60,7 +60,7 @@
   pointer-events: none;
 }
 .phase :is(h1, h2, h3, p, dl, dd, ul) { margin: 0; }
-.left, .right, .bottom, .report, .liveBar, .named, .chat { pointer-events: auto; }
+.left, .right, .bottom, .report, .liveBar, .named { pointer-events: auto; }
 
 .top { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: var(--space-4); }
 .top > * { pointer-events: auto; }
@@ -69,7 +69,7 @@
 .heading { padding-top: 4px; text-align: center; }
 .title { font-size: clamp(1.5rem, 2.2vw, 1.9rem); font-weight: var(--weight-regular); line-height: 1.1; letter-spacing: -.02em; text-shadow: var(--text-lift); }
 .titleCase { color: var(--muted); }
-.phaseLabel, .tag, .tagLine, .time, .timer, .bubbleLabel, .pickedSystem, .markerLabel span {
+.phaseLabel, .tag, .tagLine, .time, .pickedSystem, .markerLabel span {
   font-family: var(--font-mono);
   font-weight: var(--weight-medium);
   letter-spacing: var(--eyebrow-tracking);
@@ -119,27 +119,9 @@
 .ribbonEcho { stroke: rgba(220, 210, 255, .6); animation: ribbon 11s linear infinite reverse; }
 @keyframes ribbon { to { transform: translateX(-50%); } }
 .liveRow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); min-height: var(--pill-height); }
-/* Live, left: what was named on top, the transcript as a chat at the bottom, newest line last */
+/* Live, left: what was named on top, the transcript (Transcript.module.css) at the bottom */
 .liveLeft { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-4); min-height: 0; padding-top: var(--space-5); }
 .named { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; overflow-y: auto; scrollbar-width: none; }
-.chat {
-  display: flex; flex-direction: column; gap: var(--space-2);
-  flex: none; max-height: 34%; overflow-y: auto; scrollbar-width: none; scroll-behavior: smooth;
-  /* The oldest lines fade out at the top */
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 36px);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 36px);
-}
-.chat > :first-child { margin-top: auto; }
-.bubble {
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius);
-  background: rgba(255, 255, 255, .14);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2);
-  font-size: var(--text-label); line-height: 1.5;
-  animation: rise var(--duration-base) var(--ease-enter) both;
-}
-.bubbleLabel { display: block; margin-bottom: 2px; font-size: var(--text-mono); color: var(--ink-80); }
-.bubbleHint { font-size: var(--text-label); color: var(--ink-80); }
 /* The doctor's marking tools: pick one, tap a structure */
 .tools { display: flex; align-items: center; gap: var(--space-2); padding: 4px; border-radius: var(--radius-pill); background: var(--glass-fill); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
 .tool {
@@ -154,10 +136,6 @@
 .tool:active { transform: scale(var(--press-scale)); }
 .tool:disabled { opacity: .4; cursor: default; }
 .toolHint { padding: 0 14px 0 var(--space-1); font-size: var(--text-label); color: var(--ink-80); }
-.liveControls { display: flex; align-items: center; gap: var(--space-3); flex: none; }
-.timer { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-80); font-variant-numeric: tabular-nums; }
-.liveDot { width: 8px; height: 8px; border-radius: 50%; background: var(--mark-understood); animation: pulse 1.4s ease-in-out infinite; }
-@keyframes pulse { 50% { opacity: .35; } }
 
 /* Report: the patient's copy as one glass panel on the right */
 .report { grid-column: 3; grid-row: 2; align-self: center; max-height: 100%; min-height: 0; display: flex; }
@@ -213,11 +191,10 @@
   .bottom, .liveBar { grid-row: auto; }
   .liveRow { flex-direction: column; align-items: stretch; }
   .liveLeft { grid-row: auto; margin-top: 56vh; }
-  .chat { max-height: 40vh; }
   .picked { position: fixed; bottom: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   /* A near-zero duration would strobe a looping animation, so these are off altogether */
-  .blobLight, .blobDeep, .blobTop, .ribbonLine, .ribbonEcho, .liveDot { animation: none; }
+  .blobLight, .blobDeep, .blobTop, .ribbonLine, .ribbonEcho { animation: none; }
 }
