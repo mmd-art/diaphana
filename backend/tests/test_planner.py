@@ -48,7 +48,7 @@ def answer(*pictures, topic="Knee"):
 
 
 async def test_valid_json_becomes_plan_with_normalised_ids():
-    fake = FakeGemini(answer(pic(), pic("chart", "flowchart of knee healing", make_3d=False)))
+    fake = FakeGemini(answer(pic(), pic("drawing", "a knee brace")))
     plan = await make_plan("  How does an ACL tear heal?  ", "de", client=fake, model="m")
     assert isinstance(plan, Plan) and not plan.mock and plan.topic == "Knee"
     assert [p.id for p in plan.pictures] == ["p1", "p2"]
@@ -61,11 +61,18 @@ async def test_valid_json_becomes_plan_with_normalised_ids():
     assert '"de"' in call["config"].system_instruction
 
 
-async def test_chart_and_map_never_get_3d():
+async def test_charts_and_maps_are_dropped():
     fake = FakeGemini(answer(pic("chart", "timeline of healing: week 1 swelling", make_3d=True),
                              pic("map", "map of Germany", make_3d=True), pic("drawing", "a knee brace")))
     plan = await make_plan("q", client=fake, model="m")
-    assert [p.make_3d for p in plan.pictures] == [False, False, True]
+    assert [(p.id, p.kind, p.make_3d) for p in plan.pictures] == [("p1", "drawing", True)]
+    assert "Never plan a chart" in fake.calls[0]["config"].system_instruction
+
+
+async def test_a_plan_of_only_charts_is_invalid():
+    fake = FakeGemini(answer(pic("chart", "flowchart of healing", make_3d=False)))
+    with pytest.raises(planner.PlannerError):
+        await make_plan("q", client=fake, model="m")
 
 
 async def test_more_than_four_pictures_truncated():
@@ -166,7 +173,7 @@ SIDE = "lateral view of the human knee joint, labelled"
 async def test_side_view_request_becomes_extra_picture():
     fake = FakeGemini(answer(pic(request="anterior view of the human knee joint, labelled",
                                  side_view_request=SIDE),
-                             pic("chart", "flowchart of knee healing", make_3d=False)))
+                             pic("drawing", "a knee brace")))
     plan = await make_plan("q", "de", client=fake, model="m", side_views=True)
     assert [p.id for p in plan.pictures] == ["p1", "p2", "p3"]
     s = plan.pictures[2]
@@ -185,7 +192,7 @@ async def test_side_view_dropped_when_cap_is_full():
 
 
 async def test_side_view_only_for_first_3d_picture():
-    fake = FakeGemini(answer(pic("chart", "timeline of healing", make_3d=False, side_view_request="x"),
+    fake = FakeGemini(answer(pic("drawing", "a knee brace", make_3d=False, side_view_request="x"),
                              pic(side_view_request=SIDE), pic(request="a knee brace", side_view_request="y")))
     plan = await make_plan("q", client=fake, model="m", side_views=True)
     sides = [p for p in plan.pictures if p.view == "side"]

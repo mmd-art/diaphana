@@ -60,28 +60,29 @@ class _DraftPlan(BaseModel):
 
 
 SYSTEM_INSTRUCTION = """\
-You plan pictures that explain a question about the human body. Return 1 to 4 pictures.
+You plan pictures that explain a question about the human body. Return 1 to 3 pictures, and \
+only as many as the answer needs: one is often enough.
 
-Each picture is one self-contained request to an image model that draws only: drawings of real \
-things, textbook diagrams, charts from given data or steps, and maps. The image model remembers \
-nothing between requests and cannot see the other pictures.
+Every picture is an anatomical picture: a textbook diagram of a body structure, or a drawing of \
+it. Never plan a chart, flowchart, timeline, decision tree, table or map. Each picture is one \
+self-contained request to an image model that remembers nothing between requests and cannot see \
+the other pictures.
 
 Rules:
 - Name the kind of picture explicitly in the request: "..., labelled", "cross-section of ...", \
-"flowchart of ...", "timeline of ...", "bar chart of ...", "map of ...".
+"anterior view of ...".
 - Phrase diagrams the way a school textbook names them.
 - One subject per picture.
-- Put all data into chart requests: the figures, steps or items the chart must show.
 - Never refer to another picture ("as above", "the same knee", "picture 1").
-- Prefer one anatomical diagram (labelled, or a cross-section if inner structure matters) plus at \
-most one chart (a process, a timeline, or a decision tree).
-- Set make_3d=true only for anatomical diagrams or drawings, never for charts or maps.
+- Prefer one anatomical diagram (labelled, or a cross-section if inner structure matters). Add a \
+second picture only when it shows something the first cannot, such as a closer view of the \
+affected structure.
+- kind is "diagram" or "drawing". Set make_3d=true.
 - In structures, list the anatomical structures the picture should show, using standard English \
-anatomical names. Leave it empty for charts and maps.
+anatomical names.
 - Keep each request under 400 characters.
-- Language: write diagram, drawing and map requests in English, even when the user writes in \
-another language; their labels are set separately. A chart's text comes out in the language its \
-request is written in, so write chart requests in the user's language (language code "{language}").
+- Language: write every request in English, even when the user writes in another language; the \
+labels are set separately (language code "{language}").
 - Set labels=true for drawings whose parts should be named. Set photo=false unless a photo of the \
 real thing would clearly help.
 - purpose: one short sentence saying what the picture explains, in the user's language.
@@ -101,15 +102,11 @@ Requests that are known to work:
 - "the DNA double helix, labelled"
 - "a labelled plant cell"
 - "cross-section of a volcano"
-- "flowchart of how a pull request gets merged"
-- "timeline of the Berlin Wall: built 1961, Kennedy's speech 1963, fall 1989, reunification 1990"
-- "bar chart of votes: Yes 412, No 288, Abstain 37"
-- "decision tree for whether to ship on Friday"
 """
 
 REPHRASE_INSTRUCTION = """\
 An image model refused a picture request because the words name nothing it can draw. It draws \
-only drawings of real things, textbook diagrams, charts with their data or steps, and maps. Write \
+only drawings of real things and textbook diagrams. Write \
 one alternative wording of the same picture that names a drawable thing, the way a textbook names \
 a diagram (for example "the human heart, labelled" or "cross-section of the human knee joint, \
 labelled"). Answer with the request only: plain text, one line, under 400 characters, no quotes.
@@ -136,6 +133,9 @@ def normalise(draft: _DraftPlan, language: str, *, mock: bool = False, side_view
     pictures = []
     side: tuple[Picture, str] | None = None
     for d in draft.pictures:
+        # Anatomy only: the user found the flowcharts useless, so a chart or map Gemini still returns is dropped
+        if d.kind in NO_3D_KINDS:
+            continue
         request = _trim(d.request, MAX_REQUEST)
         if not request:
             continue
