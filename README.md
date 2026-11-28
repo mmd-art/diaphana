@@ -55,6 +55,7 @@ cd ../frontend && npm install
 | `ESPRESSO_API_KEY` | F13 Espresso key (lasts 48 hours). `F13_API_KEY` is read as a fallback (D-015). Without it the F13 client runs in mock mode and returns the two fixture SVGs, marked as sample data |
 | `GEMINI_API_KEY` | Gemini key. Without it the planner returns a one-picture sample plan, marked as sample data |
 | `GEMINI_MODEL` | Required with a Gemini key. `.env.example` has the Flash model id current on 2026-11-28 |
+| `PLAN_SIDE_VIEWS` | Optional. `1` also requests a side view to measure depth from. Off by default |
 
 Keys stay on the server: the browser only talks to its own origin, and the dev server proxies `/api` and `/out` to the backend.
 
@@ -84,9 +85,17 @@ Body Explained turns each coloured region of an anatomy SVG into a rounded 3D pa
 
 Part names come from the picture itself: F13 names each part in the SVG, and that name becomes the mesh name and the entry in the parts list.
 
+### Checked pictures and estimated depth (D-016)
+
+After F13 draws a picture, Gemini does two more things. It checks the picture against the plan and lists any planned structure the picture does not show. For anatomy, it also estimates how the named parts sit front to back, how thick each is, and whether it is a solid, a sheet or a cord. The builder then places and sizes the parts from that layout; Gemini never produces geometry. The viewer says "Depth estimated by Gemini" and has a switch back to the flat relief for comparison.
+
+Setting `PLAN_SIDE_VIEWS=1` also asks F13 for a side view and measures depth from it where both views name the same part. It is off by default: in a live run it added about 13 s and measured nothing, because F13 named the parts differently in the two pictures.
+
 ### Known limits
 
 - Inflation guesses depth. Thickness comes from how wide a shape is on the page, not from anatomy.
+- The front-to-back layout is a language model's estimate. Nobody has checked it against an anatomy source, and it adds 5 to 11 s per 3D picture.
+- With a layout, the thin gaps a drawing leaves between parts show as slits from an angle, and parts drawn only as outlines or strokes keep their drawn width whatever the layout says.
 - The back is a flattened mirror of the front. The viewer therefore opens in relief mode, limited to 35° either side.
 - Every part is a closed rounded shape. A vessel entering a chamber is not joined to it, and parts hidden behind others in the drawing are not rebuilt.
 - Choices of ours that no paper backs: later parts are lifted by 0.6 of the surface below, the back is flattened to 0.85, a part's height is capped so a large organ does not dwarf small ones, and each piece is scaled so a long strip has a round cross-section (the plain formula makes it 1.41 times too tall).
