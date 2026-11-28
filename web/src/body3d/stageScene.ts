@@ -20,6 +20,8 @@ import { MOTIONS, jointSide, motionFrame, motionSeconds, type JointSide, type Mo
 import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, swapShares } from "./visibility";
 import { AtlasShin } from "./kneeDrag/AtlasShin";
 import type { KneeMode, Pose as ShinPose } from "./kneeDrag/drag";
+import { fractureMeshes } from "./tibia/meshes";
+import type { TibiaModel } from "./tibia/model";
 import { Implants } from "./implantMeshes";
 import type { ImplantAsk } from "./implants";
 import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, dustBehind, mulberry32, type Column } from "./particles";
@@ -290,6 +292,7 @@ export class StageScene {
     return true;
   }
 
+  private fracture: { model: TibiaModel; art: ReturnType<typeof fractureMeshes> } | null = null;
   private implants: Implants | null = null;
   private implantAsks: ImplantAsk[] = [];
   /** Structures of the open region a treatment has taken away: gone whatever their mark says. */
@@ -867,6 +870,23 @@ export class StageScene {
     return Math.max((2 * region.radius) / REGION_TALL / (2 * tan), (1.1 * region.radius) / REGION_WIDE / (2 * tan * this.camera.aspect * this.free));
   }
 
+  setTibiaFracture(model: TibiaModel | null, time: number): void {
+    if (this.fracture?.model !== model) {
+      this.fracture?.art.dispose();
+      this.fracture = null;
+      if (model) {
+        const art = fractureMeshes(model);
+        this.scene.add(art.root);
+        this.fracture = { model, art };
+        const look = model.cut.center.clone();
+        const distance = model.length * 1.52 / (2 * Math.tan(FOV * Math.PI / 360));
+        this.fly({ at: look.clone().addScaledVector(new Vector3(.24, .06, 1).normalize(), distance), look }, false);
+        this.zoomed = true;
+      }
+    }
+    this.fracture?.art.update(time);
+  }
+
   /**
    * Marks anywhere on the whole body, with the bones the route names around them (D-026). The body turns
    * into a ghost, the marked structures stand solid in their mark colour, and the camera frames them.
@@ -992,6 +1012,14 @@ export class StageScene {
 
   /** Where a structure is on the canvas in CSS pixels, or null while it is not shown. */
   project(picked: Picked): { x: number; y: number } | null {
+    if (this.fracture && picked.pack === "body") {
+      const { model } = this.fracture;
+      const anchor = picked.id === "left_tibia" ? model.cut.center : picked.id === "tibial_nail" ? model.nail[8] : picked.id === "locking_screw" ? model.locks[0].to : null;
+      if (anchor) {
+        const v = anchor.clone().project(this.camera);
+        return Math.abs(v.z) <= 1 ? { x: (v.x + 1) * this.host.clientWidth / 2, y: (1 - v.y) * this.host.clientHeight / 2 } : null;
+      }
+    }
     const piece = this.pieces[picked.pack].get(picked.id) ?? (picked.pack === "body" ? this.singles.get(picked.id) : undefined);
     // A piece's level, not its material: mid-swap the level is shared by two meshes and neither alone says it.
     if (!piece || ("level" in piece ? piece.level : piece.material.opacity) < 0.5) return null;
@@ -1043,6 +1071,7 @@ export class StageScene {
     }
     (this.glow?.material as MeshStandardMaterial | undefined)?.dispose();
     for (const single of this.singles.values()) single.material.dispose();
+    this.fracture?.art.dispose();
     this.implants?.dispose();
     this.ground.geometry.dispose();
     (this.ground.material as MeshBasicMaterial).map?.dispose();
@@ -1449,6 +1478,7 @@ export class StageScene {
         const shown = this.shown(p, dt);
         const want = pack === "knee" ? (p.want === 0 ? shown : shown + (1 - shown) * this.apart) * across : shown * aside;
         p.level = want * this.solid * this.opacity * (1 - this.away);
+        if (this.fracture) p.level *= pack === "knee" || id === "left_tibia" ? 0 : .14;
         const hovered = this.hover?.pack === pack && this.hover.id === id;
         // While a structure is compared, the piece itself is the healthy one; its red copy is drawn below.
         const compared = pack === "knee" ? this.compare.get(id) : undefined;
@@ -1498,12 +1528,13 @@ export class StageScene {
     }
     for (const p of this.systems.values()) {
       p.level = this.shown(p, dt) * aside * this.solid * this.opacity * (1 - this.away);
+      if (this.fracture) p.level *= .065;
       this.draw(p);
     }
     for (const [id, single] of this.singles) {
       const mark = this.bodyMarks.get(id), m = single.material;
       m.opacity = approach(m.opacity, single.want * this.solid * this.opacity * (1 - this.away), step);
-      single.mesh.visible = m.opacity > 0.004;
+      single.mesh.visible = m.opacity > 0.004 && !(this.fracture && id === "left_tibia");
       m.depthWrite = m.opacity >= 0.99;
       if (mark === "damaged") this.paintDamaged(m, Math.min(1, step * 2.5), 1, pulse);
       else {

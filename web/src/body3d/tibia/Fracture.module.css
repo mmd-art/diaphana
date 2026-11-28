@@ -1,0 +1,9 @@
+.flatBody { visibility: hidden; }
+.flatFracture { position: absolute; inset: 15% 52% 16% 3%; z-index: 1; pointer-events: none; }
+.flatFracture svg { display: block; width: 100%; height: 100%; }
+.fractureTools { position: absolute; z-index: 3; bottom: 13%; left: 24%; transform: translateX(-50%); display: flex; gap: var(--space-2); }
+@media (max-width: 900px) {
+  .flatFracture { inset: 136px 10% auto; height: 48svh; }
+  .fractureTools { top: calc(132px + 49svh); bottom: auto; left: 50%; white-space: nowrap; }
+
+}

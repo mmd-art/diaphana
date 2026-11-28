@@ -46,7 +46,7 @@ export type ReportPhaseProps = {
 // screen. Every sentence was said in the visit, is a step of the treatment script, or answers a question (R3).
 export function ReportPhase(p: ReportPhaseProps) {
   const reduce = useReducedMotion() ?? false;
-  const mirrored = p.patient.side === "left";
+  const mirrored = p.patient.side === "left" && p.patient.region === "knee";
   return (
     <div className={`${styles.phase} ${epic.report}`}>
       <TopBar patient={p.patient} label="take-home report" back={{ label: "Back to visit", onClick: p.onPrev }} primary={{ label: "End visit", onClick: p.onClose }} />
