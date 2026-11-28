@@ -7,6 +7,7 @@ import { readFile } from "node:fs/promises";
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { handleVisits } from "./verify.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = path.join(ROOT, "prototype");
@@ -76,8 +77,9 @@ async function staticFile(req, res, pathname) {
 
 http.createServer(async (req, res) => {
   const { pathname } = new URL(req.url, "http://localhost");
-  if (req.method === "GET" && pathname === "/api/health") return send(res, 200, { ok: true, f13: Boolean(f13Key()) });
+  if (req.method === "GET" && pathname === "/api/health") return send(res, 200, { ok: true, f13: Boolean(f13Key()), vonage: Boolean(process.env.VONAGE_API_KEY && process.env.VONAGE_API_SECRET) });
   if (req.method === "POST" && pathname === "/api/diagram") return diagram(req, res);
+  if (handleVisits(req, res, pathname)) return;
   if (req.method === "GET") return staticFile(req, res, pathname);
   send(res, 405, "Method not allowed", "text/plain");
 }).listen(PORT, HOST, () => console.log(`Body Explained is running at http://${HOST === "127.0.0.1" ? "localhost" : HOST}:${PORT}  (F13 key ${f13Key() ? "found" : "missing"})`));
