@@ -17,6 +17,8 @@ export interface Pose {
   twist: number;
   /** Round the joint: bent back is positive. */
   bend: number;
+  /** Towards the medial side. Only present in the injury illustration. */
+  buckle?: number;
 }
 export const REST: Pose = { slide: 0, twist: 0, bend: 0 };
 
@@ -32,6 +34,28 @@ export interface Calibration {
   tornReach: { bend: number; share: number }[];
 }
 export const CALIBRATION = calibrationJson as unknown as Calibration;
+export const INJURY_SECONDS = 2;
+export const INJURY_TEAR_AT = 0.55;
+export const INJURY_BUCKLE_LIMIT = CALIBRATION.clamps.twist;
+
+// The named trigger changes the visit's sentence. Every trigger uses the same illustration (D-032).
+export function injuryFrame(progress: number): { mode: KneeMode; pose: Pose } {
+  const ease = (start: number, end: number) => {
+    const t = Math.min(1, Math.max(0, (progress - start) / (end - start)));
+    return t * t * (3 - 2 * t);
+  };
+  const load = ease(0.18, INJURY_TEAR_AT) * (1 - ease(0.63, 1));
+  const bend = ease(0, 0.35) * (1 - ease(0.65, 1));
+  return {
+    mode: progress < INJURY_TEAR_AT ? "healthy" : "torn",
+    pose: {
+      slide: 0,
+      twist: CALIBRATION.clamps.twist * load * 0.45,
+      bend: CALIBRATION.clamps.bend * bend * 0.24,
+      buckle: INJURY_BUCKLE_LIMIT * load,
+    },
+  };
+}
 
 /**
  * Where a held ACL or graft stops the shin, as a share of the slide the bones allow. Small on purpose: the
@@ -87,6 +111,7 @@ export function clampPose(p: Pose, cal: Calibration = CALIBRATION): Pose {
     slide: lim(p.slide, -c.back * BACK_SHARE, c.forward * share),
     twist: lim(p.twist, 0, c.twist * share),
     bend: lim(p.bend, 0, c.bend),
+    ...(p.buckle === undefined ? {} : { buckle: lim(p.buckle, 0, INJURY_BUCKLE_LIMIT) }),
   };
 }
 
@@ -98,6 +123,7 @@ export function lowerMatrix(p: Pose, cal: Calibration = CALIBRATION, out = new M
   const [x, y, z] = cal.pivot;
   return out
     .makeTranslation(x, y, z)
+    .multiply(new Matrix4().makeRotationZ(-(p.buckle ?? 0)))
     .multiply(new Matrix4().makeRotationX(p.bend))
     .multiply(new Matrix4().makeRotationY(-p.twist))
     .multiply(new Matrix4().makeTranslation(0, 0, p.slide))
@@ -123,7 +149,7 @@ export function springBack(p: Pose, v: Pose, dt: number, omega = 11): { pose: Po
 }
 
 export function atRest(p: Pose, eps = 1e-4): boolean {
-  return Math.abs(p.slide) < eps * 0.1 && Math.abs(p.twist) < eps && Math.abs(p.bend) < eps;
+  return Math.abs(p.slide) < eps * 0.1 && Math.abs(p.twist) < eps && Math.abs(p.bend) < eps && Math.abs(p.buckle ?? 0) < eps;
 }
 
 /** Seconds "Show movement" takes. */

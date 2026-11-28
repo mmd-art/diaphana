@@ -16,7 +16,7 @@ export const REPLAY_MAX_GAP = 1.2;
 /** A replay starts this long after the button is pressed, so the first thing is seen arriving. */
 export const REPLAY_LEAD = 0.4;
 
-const same = (a: Pose, b: Pose) => a.slide === b.slide && a.twist === b.twist && a.bend === b.bend;
+const same = (a: Pose, b: Pose) => a.slide === b.slide && a.twist === b.twist && a.bend === b.bend && (a.buckle ?? 0) === (b.buckle ?? 0);
 
 /**
  * The list with one more pose. A pose closer than POSE_EVERY to the last one is skipped, unless it is the
@@ -95,6 +95,10 @@ export function replayAt(plan: readonly SessionEvent[], t: number, start: { part
       twist: before.pose.twist + u * (after.pose.twist - before.pose.twist),
       bend: before.pose.bend + u * (after.pose.bend - before.pose.bend),
     };
+    if (before.pose.buckle !== undefined || after.pose.buckle !== undefined) {
+      const start = before.pose.buckle ?? 0;
+      pose.buckle = start + u * ((after.pose.buckle ?? 0) - start);
+    }
   }
   return { part, mode, pose, said };
 }

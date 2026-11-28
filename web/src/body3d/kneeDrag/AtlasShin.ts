@@ -3,7 +3,7 @@
 import { BufferAttribute, BufferGeometry, Matrix4, Mesh, Raycaster, Vector2, Vector3, type Object3D, type PerspectiveCamera } from "three";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { aclWeights, alongLine, stumps, weightedGeometry } from "./skin";
-import { atRest, CALIBRATION, clampPose, lowerMatrix, respond, REST, showInput, SHOW_SECONDS, springBack, type KneeMode, type Pose } from "./drag";
+import { atRest, CALIBRATION, clampPose, injuryFrame, INJURY_SECONDS, INJURY_TEAR_AT, lowerMatrix, respond, REST, showInput, SHOW_SECONDS, springBack, type KneeMode, type Pose } from "./drag";
 import { motionFrame, motionSeconds } from "../motions";
 import { dragInput } from "./kneeScene";
 
@@ -20,14 +20,17 @@ export class AtlasShin {
   private pose: Pose = { ...REST };
   private velocity: Pose = { ...REST };
   private bendOnly = false;
+  private injuryTime: number | null = null;
+  private injuryShown = false;
   private showTime: number | null = null;
   private settling = false;
   mode: KneeMode = "torn";
   get moving() { return !atRest(this.pose); }
+  get injuryTorn() { return this.injuryShown && this.mode === "torn"; }
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly camera: PerspectiveCamera,
     private readonly orbit: OrbitControls, private readonly root: Object3D, private readonly acl: Mesh,
-    lower: Mesh[], private readonly onPose: (pose: Pose, transform: Matrix4) => void) {
+    lower: Mesh[], private readonly onPose: (pose: Pose, transform: Matrix4, mode: KneeMode) => void) {
     this.lower = lower.map(mesh => ({ mesh, rest: mesh.matrix.clone(), auto: mesh.matrixAutoUpdate }));
     this.original = acl.geometry;
     const healthy = this.original.clone();
@@ -51,10 +54,29 @@ export class AtlasShin {
   setMode(mode: KneeMode) {
     this.release();
     this.showTime = null;
+    this.injuryTime = null;
+    this.injuryShown = false;
     this.settling = false;
+    this.setGeometry(mode);
+    this.apply(REST);
+  }
+
+  private setGeometry(mode: KneeMode) {
     this.mode = mode;
     this.acl.geometry = (mode === "torn" ? this.torn : this.intact).geometry;
-    this.apply(REST);
+  }
+
+  private applyInjury(progress: number) {
+    const { mode, pose } = injuryFrame(progress);
+    if (this.mode !== mode) this.setGeometry(mode);
+    this.apply(pose);
+  }
+
+  showInjury(reduced: boolean) {
+    this.setMode("healthy");
+    this.injuryShown = true;
+    if (reduced) this.applyInjury(INJURY_TEAR_AT);
+    else this.injuryTime = 0;
   }
 
   private demonstration(time: number): Pose {
@@ -64,6 +86,7 @@ export class AtlasShin {
   }
 
   show(reduced: boolean, bendOnly = false) {
+    this.injuryTime = null;
     this.bendOnly = bendOnly;
     this.settling = false;
     this.showTime = null;
@@ -73,6 +96,13 @@ export class AtlasShin {
   }
 
   advance(dt: number) {
+    if (this.injuryTime !== null) {
+      this.injuryTime += dt;
+      const progress = Math.min(1, this.injuryTime / INJURY_SECONDS);
+      this.applyInjury(progress);
+      if (progress === 1) this.injuryTime = null;
+      return;
+    }
     if (this.showTime !== null) {
       this.showTime += dt;
       this.apply(this.demonstration(this.showTime));
@@ -94,11 +124,11 @@ export class AtlasShin {
       mesh.matrixWorldNeedsUpdate = true;
     }
     if (this.mode !== "graft") (this.mode === "torn" ? this.torn : this.intact).move(this.transform);
-    this.onPose(pose, this.transform);
+    this.onPose(pose, this.transform, this.mode);
   }
 
   private down = (e: PointerEvent) => {
-    if (e.button !== 0 || !e.isPrimary || this.pointer) return;
+    if (e.button !== 0 || !e.isPrimary || this.pointer || this.injuryTime !== null) return;
     const box = this.canvas.getBoundingClientRect();
     this.ray.setFromCamera(new Vector2((e.clientX-box.left)/box.width*2-1, 1-(e.clientY-box.top)/box.height*2), this.camera);
     if (!this.ray.intersectObjects(this.lower.map(p=>p.mesh).filter(m=>m.visible), false).length) return;

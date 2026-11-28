@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { Vector3 } from "three";
+import { BoxGeometry, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Vector3 } from "three";
+import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
-  BACK_SHARE, CALIBRATION, HELD_SHARE, MODES, REST, SHOW_SECONDS, atRest, clampPose, lowerMatrix, respond, showInput,
+  BACK_SHARE, CALIBRATION, HELD_SHARE, INJURY_SECONDS, INJURY_TEAR_AT, MODES, REST, SHOW_SECONDS, atRest, clampPose, injuryFrame, lowerMatrix, respond, showInput,
   softStop, spanWeight, springBack, tension, tornShare,
 } from "./drag";
+import { AtlasShin } from "./AtlasShin";
 
 const c = CALIBRATION.clamps;
 
@@ -71,6 +73,50 @@ describe("tension", () => {
     expect(tension("healthy", REST)).toBe(0);
     expect(tension("healthy", respond("healthy", { forward: 10, bend: 0 }))).toBeGreaterThan(0.99);
     expect(tension("torn", respond("torn", { forward: 10, bend: 0 }))).toBe(0);
+  });
+});
+
+describe("the ACL injury illustration", () => {
+  it("starts intact, bends as it loads and ends at rest with the tear visible", () => {
+    const start = injuryFrame(0);
+    const before = injuryFrame(INJURY_TEAR_AT - 0.01);
+    const tear = injuryFrame(INJURY_TEAR_AT);
+    const end = injuryFrame(1);
+    expect(start.mode).toBe("healthy");
+    expect(atRest(start.pose)).toBe(true);
+    expect(before.mode).toBe("healthy");
+    expect(before.pose.bend).toBeGreaterThan(0);
+    expect(tear.mode).toBe("torn");
+    expect(tear.pose.twist).toBeGreaterThan(0);
+    const pivot = new Vector3(...CALIBRATION.pivot);
+    const shin = pivot.clone().add(new Vector3(0, -0.15, 0));
+    expect(shin.applyMatrix4(lowerMatrix(tear.pose)).x).toBeLessThan(pivot.x);
+    expect(end.mode).toBe("torn");
+    expect(atRest(end.pose)).toBe(true);
+  });
+
+  it("changes the visible ligament mesh at the tear and keeps it torn after the shin returns", () => {
+    const original = new BoxGeometry(0.1, 0.3, 0.1);
+    const material = new MeshBasicMaterial();
+    const acl = new Mesh(original, material);
+    const shin = new AtlasShin(new EventTarget() as HTMLCanvasElement, new PerspectiveCamera(),
+      { enabled: true } as OrbitControls, new Object3D(), acl, [], () => {});
+    shin.showInjury(false);
+    const intact = acl.geometry;
+    shin.advance(INJURY_SECONDS * 0.4);
+    expect(acl.geometry).toBe(intact);
+    expect(shin.injuryTorn).toBe(false);
+    shin.advance(INJURY_SECONDS * 0.2);
+    const torn = acl.geometry;
+    expect(torn).not.toBe(intact);
+    expect(shin.injuryTorn).toBe(true);
+    shin.advance(INJURY_SECONDS);
+    expect(acl.geometry).toBe(torn);
+    expect(shin.moving).toBe(false);
+    shin.dispose();
+    expect(acl.geometry).toBe(original);
+    original.dispose();
+    material.dispose();
   });
 });
 

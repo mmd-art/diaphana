@@ -12,7 +12,8 @@ import type { ViewAngle } from "./cameraView";
 import type { ImplantAsk } from "./implants";
 import type { MotionName } from "./motions";
 import { ShinControls } from "./kneeDrag/ShinControls";
-import type { MovementMemory } from "./kneeDrag/movementShare";
+import { MAX_EVENTS, type MovementMemory } from "./kneeDrag/movementShare";
+import { addPose } from "./kneeDrag/session";
 import { StageScene, type MarkKind, type Picked } from "./stageScene";
 import styles from "./StageBody.module.css";
 
@@ -290,6 +291,26 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
     const on = JSON.parse(treatmentKey) as { implants: ImplantAsk[]; gone: string[] } | null;
     sceneRef.current?.setTreatment(on?.implants ?? [], on?.gone ?? []);
   }, [treatmentKey, solid]);
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene || !live) return;
+    const clock = performance.now() / 1000 - (memory.events.at(-1)?.at ?? 0);
+    scene.onShinPose = (pose, mode) => {
+      if (memory.events.length >= MAX_EVENTS) return;
+      const at = performance.now() / 1000 - clock;
+      const modeChanged = memory.events.length === 0 || memory.mode !== mode;
+      if (modeChanged) {
+        memory.events.push({ kind: "mode", mode, at });
+        memory.mode = mode;
+      }
+      const next = memory.events.length < MAX_EVENTS ? addPose(memory.events, at, pose) : memory.events;
+      if (modeChanged || next !== memory.events) {
+        memory.events = next;
+        memory.onChange?.();
+      }
+    };
+    return () => { scene.onShinPose = undefined; };
+  }, [live, memory, ready]);
 
   const cls = [styles.host, className].filter(Boolean).join(" ");
   if (!webgl) return <div className={cls}><p className={styles.note}>This browser cannot show the 3D body.</p></div>;

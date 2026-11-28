@@ -3,7 +3,8 @@
 // show what happens, they are not measurements of anyone's knee. The screen carries no label saying so
 // (D-031); the docs do (docs/FRONTEND.md 3.2b).
 
-export type MotionName = "knee-bend" | "anterior-drawer" | "meniscus-load";
+export type FixedMotionName = "knee-bend" | "anterior-drawer" | "meniscus-load";
+export type MotionName = FixedMotionName | "acl-injury";
 /** Where a structure belongs when the joint moves: with the thigh, with the lower leg, or across the joint. */
 export type JointSide = "upper" | "lower" | "across";
 
@@ -23,7 +24,7 @@ export interface MotionFrame {
 
 interface Motion { seconds: number; bend: number; slide: number; press: number; glow: boolean; hush: boolean; fromSide: boolean }
 /** Each movement goes there and back in `seconds`, and is played LOOPS times. */
-export const MOTIONS: Record<MotionName, Motion> = {
+export const MOTIONS: Record<FixedMotionName, Motion> = {
   // The knee bends about 60 degrees.
   "knee-bend": { seconds: 2.8, bend: Math.PI / 3, slide: 0, press: 0, glow: false, hush: true, fromSide: true },
   // Shin and calf bone slide about 8 mm forward under the thigh and back: what the torn ligament no longer stops.
@@ -34,7 +35,7 @@ export const MOTIONS: Record<MotionName, Motion> = {
 export const MOTION_LOOPS = 2;
 
 /** How long a whole play takes, in seconds. */
-export function motionSeconds(name: MotionName): number {
+export function motionSeconds(name: FixedMotionName): number {
   return MOTIONS[name].seconds * MOTION_LOOPS;
 }
 
@@ -61,7 +62,7 @@ const smooth = (a: number, b: number, x: number) => {
  * loops, so it can be played again without a jump. `still` is for reduced motion: no movement, the furthest
  * point of the movement shown as one still picture for the middle of the play.
  */
-export function motionFrame(name: MotionName, t: number, still = false): MotionFrame {
+export function motionFrame(name: FixedMotionName, t: number, still = false): MotionFrame {
   const m = MOTIONS[name], at = Math.min(1, Math.max(0, t));
   const loop = (at * MOTION_LOOPS) % 1;
   const amount = still ? (at > 0.1 && at < 0.9 ? 1 : 0) : at >= 1 ? 0 : 0.5 - 0.5 * Math.cos(2 * Math.PI * loop);

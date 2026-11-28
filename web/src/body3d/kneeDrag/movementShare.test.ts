@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { respond, REST } from "./drag";
+import { injuryFrame, INJURY_TEAR_AT, respond, REST } from "./drag";
 import { decodeMovement, encodeMovement, fixationForReplay, MAX_EVENTS, patientMovementLink } from "./movementShare";
-import { replayPlan, type SessionEvent } from "./session";
+import { replayAt, replayPlan, type SessionEvent } from "./session";
 
 const drag = respond("torn", { forward: .08, bend: .28 });
 const events: SessionEvent[] = [
@@ -30,6 +30,22 @@ describe("phone replay link", () => {
       ["tunnel", "femur"], ["button", "femur"], ["tunnel", "tibia"], ["screw", "tibia"],
     ]);
     expect(fixationForReplay("unknown")).toEqual([]);
+  });
+  it("preserves the buckle and tear timing in an injury replay", () => {
+    const tear = injuryFrame(INJURY_TEAR_AT);
+    const code = encodeMovement([
+      { at: 0, kind: "mode", mode: "healthy" },
+      { at: 1, kind: "mode", mode: tear.mode },
+      { at: 1, kind: "pose", pose: tear.pose },
+      { at: 2, kind: "pose", pose: REST },
+    ])!;
+    const replay = decodeMovement(code)!;
+    const start = { part: null, mode: "healthy" as const };
+    expect(replayAt(replay, 0.5, start).mode).toBe("healthy");
+    expect(replayAt(replay, 1.4, start).mode).toBe("torn");
+    expect(replayAt(replay, 1.4, start).pose.buckle).toBeCloseTo(tear.pose.buckle ?? 0, 4);
+    expect(replayAt(replay, 1.9, start).pose.buckle).toBeCloseTo((tear.pose.buckle ?? 0) / 2, 4);
+    expect(replayAt(replay, 2.4, start).pose.buckle ?? 0).toBe(0);
   });
   it("omits all speech and part selections, and requires movement", () => {
     const speech: SessionEvent = { kind: "say", at: 2, part: "acl", text: "private sentence" };

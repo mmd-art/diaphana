@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { MOTIONS, MOTION_LOOPS, jointSide, motionFrame, motionSeconds, type MotionName } from "./motions";
+import { MOTIONS, MOTION_LOOPS, jointSide, motionFrame, motionSeconds, type FixedMotionName } from "./motions";
 
-const names = Object.keys(MOTIONS) as MotionName[];
+const names = Object.keys(MOTIONS) as FixedMotionName[];
 const REST = { bend: 0, slide: 0, press: 0, glow: 0, hush: 0 };
 
 describe("jointSide", () => {

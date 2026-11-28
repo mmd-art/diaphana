@@ -16,7 +16,7 @@ import type { FullBody } from "./fullBody";
 import { pullApart, type ApartPiece } from "./apart";
 import { viewDirection, type ViewAngle } from "./cameraView";
 import { focusPose } from "./focusPose";
-import { MOTIONS, jointSide, motionFrame, motionSeconds, type JointSide, type MotionFrame, type MotionName } from "./motions";
+import { MOTIONS, jointSide, motionFrame, motionSeconds, type FixedMotionName, type JointSide, type MotionFrame, type MotionName } from "./motions";
 import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, swapShares } from "./visibility";
 import { AtlasShin } from "./kneeDrag/AtlasShin";
 import type { KneeMode, Pose as ShinPose } from "./kneeDrag/drag";
@@ -212,7 +212,7 @@ export class StageScene {
   /** The shapes of a treatment in the open knee (implantMeshes.ts): built when first asked for, with the knee at rest. */
   private shin: AtlasShin | null = null;
   private wholeBody = false;
-  onShinPose?: (pose: ShinPose) => void;
+  onShinPose?: (pose: ShinPose, mode: KneeMode) => void;
 
   frameShin(wide: boolean) {
     if (!this.region) return;
@@ -244,9 +244,9 @@ export class StageScene {
         this.endMotion(false);
         this.implants ??= Implants.forKnee(root, id => this.pieces.knee.get(id)?.mesh);
         const lower = [...this.pieces.knee].filter(([id,p]) => jointSide(id,p.group) === "lower").map(([,p]) => p.mesh);
-        this.shin = new AtlasShin(this.canvas,this.camera,this.controls,root,acl,lower,(pose,matrix) => {
+        this.shin = new AtlasShin(this.canvas,this.camera,this.controls,root,acl,lower,(pose,matrix,nextMode) => {
           this.implants?.moveShin(matrix);
-          this.onShinPose?.(pose);
+          this.onShinPose?.(pose, nextMode);
         });
       }
       this.shin.setMode(mode);
@@ -262,7 +262,7 @@ export class StageScene {
   /** Structures of the open region a treatment has taken away: gone whatever their mark says. */
   private gone = new Set<string>();
   /** A movement of the open region being played (motions.ts), and where the camera stood before it. */
-  private motion: { name: MotionName; t: number; started: boolean; from: Pose | null } | null = null;
+  private motion: { name: FixedMotionName; t: number; started: boolean; from: Pose | null } | null = null;
   private motionNow: MotionFrame | null = null;
   /** The region's structures at rest: each one's own matrix, and its parent's way into the world and back. */
   private motionPieces: { piece: Piece; side: JointSide; rest: Matrix4; out: Matrix4; back: Matrix4 }[] | null = null;
@@ -639,6 +639,13 @@ export class StageScene {
    * unless someone has moved the camera themselves.
    */
   playMotion(name: MotionName): void {
+    if (name === "acl-injury") {
+      if (!this.zoomed || this.region?.pack !== "knee" || this.apart > 0 || this.apartGoal > 0) return;
+      this.endMotion(false);
+      this.setShin("healthy");
+      this.shin?.showInjury(this.reduced);
+      return;
+    }
     if (this.shin && name !== "meniscus-load") {
       this.shin.show(this.reduced, name === "knee-bend");
       return;
@@ -1371,7 +1378,8 @@ export class StageScene {
         // While a structure is compared, the piece itself is the healthy one; its red copy is drawn below.
         const compared = pack === "knee" ? this.compare.get(id) : undefined;
         const intactComparison = this.shin && this.shin.mode !== "torn" && id === "anterior_cruciate_ligament";
-        const mark = pack === "knee" && !compared && !intactComparison ? this.marks.get(id) : undefined;
+        const injuryAcl = pack === "knee" && id === "anterior_cruciate_ligament" && this.shin?.injuryTorn;
+        const mark = injuryAcl ? "damaged" : pack === "knee" && !compared && !intactComparison ? this.marks.get(id) : undefined;
         // Colour and glow ease to where they belong; a mark never switches on like a lamp.
         const ease = Math.min(1, step * 2.5);
         // Round a damaged structure the rest of the region steps back in colour too, so the red is the one colour

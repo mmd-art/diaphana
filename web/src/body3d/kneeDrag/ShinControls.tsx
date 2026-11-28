@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ImplantAsk } from "../implants";
 import type { StageScene } from "../stageScene";
 import { MODE_LABEL, MODES, type KneeMode } from "./drag";
-import { addPose } from "./session";
-import { MAX_EVENTS, patientMovementLink, type MovementMemory } from "./movementShare";
+import { patientMovementLink, type MovementMemory } from "./movementShare";
 import styles from "../StageBody.module.css";
 
 export function ShinControls({scene, fixed, treating, side, memory, implants}: {
@@ -14,30 +13,27 @@ export function ShinControls({scene, fixed, treating, side, memory, implants}: {
   const [wide, setWide] = useState(false);
   const [canShare, setCanShare] = useState(() => memory.events.some(e => e.kind === "pose"));
   const [link, setLink] = useState("");
-  const clock = useRef(performance.now()/1000 - (memory.events.at(-1)?.at ?? 0));
-  const at = () => performance.now()/1000 - clock.current;
+  const ownsMode = useRef(false);
 
   useEffect(() => {
-    scene.onShinPose = pose => {
-      if (memory.events.length >= MAX_EVENTS) return;
-      const next = addPose(memory.events, at(), pose);
-      if (next === memory.events) return;
-      memory.events = next;
-      setCanShare(true);
+    const changed = () => {
+      setCanShare(memory.events.some(e => e.kind === "pose"));
       setLink("");
     };
-    return () => { scene.setShin(null); scene.onShinPose = undefined; };
-  }, [scene, memory]);
+    memory.onChange = changed;
+    changed();
+    return () => { memory.onChange = undefined; };
+  }, [memory]);
 
   useEffect(() => {
-    if (mode && (memory.events.length === 0 || memory.mode !== mode)) {
-      if (memory.events.length < MAX_EVENTS) memory.events.push({kind:"mode",mode,at:at()});
-      memory.mode = mode;
-      setLink("");
-    }
-    scene.setShin(mode);
+    if (mode || ownsMode.current) scene.setShin(mode);
+    ownsMode.current = mode !== null;
     if (mode === null) setWide(false);
-  }, [scene, memory, mode]);
+  }, [scene, mode]);
+
+  useEffect(() => () => {
+    if (ownsMode.current) scene.setShin(null);
+  }, [scene]);
 
   if (treating && !fixed) return null;
   function compare(next: KneeMode) {
@@ -49,9 +45,11 @@ export function ShinControls({scene, fixed, treating, side, memory, implants}: {
       <div className={styles.modes}>{MODES.map(m =>
         <button key={m} type="button" aria-pressed={mode === m} onClick={() => compare(m)}>{MODE_LABEL[m]}</button>
       )}</div>}
-    {mode && <div className={styles.modes}>
-      <button type="button" onClick={() => scene.showShinMovement()}>Show movement</button>
-      <button type="button" onClick={() => { scene.frameShin(!wide); setWide(!wide); }}>{wide ? "Zoom to knee" : "Whole body"}</button>
+    {(mode || canShare) && <div className={styles.modes}>
+      {mode && <>
+        <button type="button" onClick={() => scene.showShinMovement()}>Show movement</button>
+        <button type="button" onClick={() => { scene.frameShin(!wide); setWide(!wide); }}>{wide ? "Zoom to knee" : "Whole body"}</button>
+      </>}
       {canShare && (link ? <a href={link} target="_blank" rel="noreferrer">Open patient replay</a> :
         <button type="button" onClick={() => setLink(patientMovementLink(memory.events,side,location.origin,implants) ?? "")}>Share replay</button>)}
     </div>}
