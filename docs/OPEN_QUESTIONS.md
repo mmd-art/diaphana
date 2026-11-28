@@ -52,6 +52,7 @@ Who: team · Opened: 2026-11-28 · Blocks: the live demo script
 
 ## Q-012 — How fast does Aikido rescan after a push, and can agents list findings without the dashboard (MCP or CLI)?
 Settles it: after the owner connects Aikido (issue #10, Step 0), push one plant, time until it shows in the feed; try `/aikido:setup` and `aikido-api-client` and see what each returns
+Known (28/11, 16:34 CET): a scan started through the REST API (`POST /repositories/code/3952086/scan` with SAST, IaC and secrets on) finished in about 5 s and its findings were in `GET /open-issue-groups` straight away (5 open went to 9, four new dependency CVEs). A push alone does not rescan quickly: main was pushed at 16:15 CET and the repo's last scan was still 15:15 CET 18 minutes later. So the agents trigger a REST scan after every push instead of waiting. Still to measure: whether a planted SAST finding shows on the first REST scan after its push, and what the MCP tools return.
 Who: Aikido side track · Opened: 2026-11-28 · Blocks: batch size for D-011
 
 ## Q-013 — The pictures-to-3D pipeline (D-014) sits outside the lanes: it is Python in `backend/` and `frontend/` on branch `mvp-pictures-3d`, while LANES.md gives F13 to 3D to Artem in `server/` and `web/`. Merge it, port it, or keep it as a side demo?
