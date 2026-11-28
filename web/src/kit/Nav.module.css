@@ -1,0 +1,100 @@
+/* docs/DESIGN.md 5: 48px square mark + 48px pill (padding 5px 7px, radius 13px) + 48px menu, all glass */
+.nav { display: inline-flex; align-items: center; gap: var(--space-3); }
+.square {
+  display: inline-grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  color: var(--ink);
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease);
+}
+.square:hover { transform: translateY(-1px); }
+.square:active { transform: scale(var(--press-scale)); }
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 48px;
+  padding: 5px 7px;
+  border-radius: 13px;
+}
+
+/* docs/DESIGN.md 5.2 .nav-link. 1321 sets white text for a sky photo; on our light mesh the text stays ink. */
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: .84rem;
+  letter-spacing: .01em;
+  color: var(--muted);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.link:hover, .link[aria-current="page"] {
+  border-color: rgba(255,255,255,.5);
+  background: radial-gradient(circle at 22% 8%, rgba(255,255,255,.72), transparent 30%),
+              linear-gradient(135deg, rgba(255,255,255,.34), rgba(255,255,255,.1));
+  color: var(--ink);
+  box-shadow: var(--glass-shadow-panel);
+  backdrop-filter: blur(22px) saturate(1.55);
+  -webkit-backdrop-filter: blur(22px) saturate(1.55);
+}
+
+/* docs/DESIGN.md 5.2 .cta-link, the stronger pill */
+.cta {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 38px;
+  padding: 0 16px;
+  border: 1px solid rgba(255,255,255,.7);
+  border-radius: 11px;
+  background: radial-gradient(circle at 22% 0%, rgba(255,255,255,.95), transparent 32%),
+              linear-gradient(135deg, rgba(255,255,255,.74), rgba(255,255,255,.34));
+  box-shadow: var(--cta-shadow);
+  backdrop-filter: blur(28px) saturate(1.7) brightness(1.05);
+  -webkit-backdrop-filter: blur(28px) saturate(1.7) brightness(1.05);
+  font-family: var(--font-sans);
+  font-size: .88rem;
+  font-weight: var(--weight-medium);
+  letter-spacing: .01em;
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease), backdrop-filter var(--dur-fast) var(--ease);
+}
+/* Gradients cannot be transitioned, so the brighter fill is a ::before that fades in */
+.cta::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(circle at 22% 0%, rgba(255,255,255,1), transparent 40%),
+              linear-gradient(135deg, rgba(255,255,255,.88), rgba(255,255,255,.5));
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+  pointer-events: none;
+}
+.cta:hover, .cta:focus-visible {
+  transform: translateY(-1px);
+  backdrop-filter: blur(28px) saturate(1.9) brightness(1.12);
+  -webkit-backdrop-filter: blur(28px) saturate(1.9) brightness(1.12);
+}
+.cta:hover::before, .cta:focus-visible::before { opacity: 1; }
+.cta:active { transform: scale(var(--press-scale)); }
+
+@media (max-width: 420px) {
+  .nav { gap: var(--space-2); }
+  .link { padding: 0 8px; }
+}

@@ -1,0 +1,17 @@
+/* Question chips: light glass (docs/DESIGN.md 5), pill radius (6), the selected one live */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-sans);
+  font-size: .9rem;
+  font-weight: var(--weight-regular);
+  color: var(--muted);
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), box-shadow var(--dur-mid) var(--ease);
+}
+.chip:hover, .chip:focus-visible { transform: translateY(-1px); color: var(--ink); }
+.chip:active { transform: scale(var(--press-scale)); }
+.chip[aria-pressed="true"] { color: var(--ink); font-weight: var(--weight-medium); }

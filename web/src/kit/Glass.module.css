@@ -1,0 +1,27 @@
+/* docs/DESIGN.md 5: four layers - fill with highlight, mask-composite rim, inset highlights, backdrop blur */
+.glass {
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--glass-fill);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+.glass::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--glass-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+.live {
+  background: var(--glass-fill-live);
+  box-shadow: var(--glass-shadow), var(--glass-glow);
+}

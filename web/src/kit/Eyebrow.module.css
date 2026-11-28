@@ -1,0 +1,15 @@
+/* docs/DESIGN.md 3: mono, uppercase, tracking .14em */
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  font-weight: var(--weight-medium);
+  text-transform: uppercase;
+  letter-spacing: var(--eyebrow-tracking);
+  color: var(--faint);
+}
+.mono {
+  font-family: var(--font-mono);
+  font-size: .82rem;
+  font-weight: var(--weight-regular);
+  color: var(--muted);
+}
