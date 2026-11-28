@@ -3,7 +3,7 @@ import { Canvas } from "@react-three/fiber";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, safeUrl } from "../api/client";
 import { THICKNESS_MAX, THICKNESS_MIN, type Layout, type LayoutPart, type Part } from "../api/types";
-import { disposeModel, loadModel, type LoadedModel } from "./loadModel";
+import { disposeModel, distinctColors, loadModel, type LoadedModel } from "./loadModel";
 import { ModelScene } from "./ModelScene";
 import { PinTracker } from "./Pins";
 
@@ -70,6 +70,9 @@ export const AnatomyViewer = memo(function AnatomyViewer({ source }: { source: V
   const [relief, setRelief] = useState(() => !source.layout);
   const [wireframe, setWireframe] = useState(false);
   const [labels, setLabels] = useState(true);
+  // Drawings often paint neighbouring parts in one colour (every bone the same); a colour per
+  // part is what lets them be told apart in 3D, so it is the default.
+  const [distinct, setDistinct] = useState(true);
 
   const current =
     override && override.key === source.key ? override : { glbUrl: source.glbUrl, manifest: source.manifest, useLayout: true };
@@ -81,6 +84,7 @@ export const AnatomyViewer = memo(function AnatomyViewer({ source }: { source: V
   // out so a backend that predates D-016 still accepts the request.
   const canSwitch = !!source.layout && !!source.svgId;
 
+  const tints = useMemo(() => distinctColors(manifest), [manifest]);
   const depthByName = useMemo(() => {
     const m = new Map<string, LayoutPart>();
     for (const p of layout?.parts ?? []) if (p && typeof p.name === "string" && Number.isFinite(p.z)) m.set(p.name, p);
@@ -208,7 +212,7 @@ export const AnatomyViewer = memo(function AnatomyViewer({ source }: { source: V
                 onBlur={() => setHovered(null)}
                 onClick={() => select(p.name)}
               >
-                <span className="swatch" style={{ background: p.color }} aria-hidden />
+                <span className="swatch" style={{ background: (distinct && tints.get(p.name)) || p.color }} aria-hidden />
                 <span className="part-text">
                   <span className="part-label">{p.label}</span>
                   {d?.source === "side_view" && <span className="measured" title="Depth measured from the side view">measured</span>}
@@ -236,6 +240,14 @@ export const AnatomyViewer = memo(function AnatomyViewer({ source }: { source: V
             </button>
             <button type="button" className={!relief ? "is-on" : ""} aria-pressed={!relief} onClick={() => setRelief(false)}>
               Full turn
+            </button>
+          </div>
+          <div className="segmented" role="group" aria-label="Colours">
+            <button type="button" className={distinct ? "is-on" : ""} aria-pressed={distinct} onClick={() => setDistinct(true)}>
+              Colour per part
+            </button>
+            <button type="button" className={!distinct ? "is-on" : ""} aria-pressed={!distinct} onClick={() => setDistinct(false)}>
+              As drawn
             </button>
           </div>
           <button type="button" className={`toggle ${labels ? "is-on" : ""}`} aria-pressed={labels} onClick={() => setLabels((v) => !v)}>
@@ -319,6 +331,7 @@ export const AnatomyViewer = memo(function AnatomyViewer({ source }: { source: V
                   selected={selected}
                   hovered={hovered}
                   wireframe={wireframe}
+                  distinct={distinct}
                   onHover={hover}
                   onSelect={select}
                   pickNear={pickNear}

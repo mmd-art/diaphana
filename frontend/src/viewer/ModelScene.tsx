@@ -10,6 +10,8 @@ interface Props {
   selected: string | null;
   hovered: string | null;
   wireframe: boolean;
+  // One flat colour per part instead of the drawing's own colours.
+  distinct: boolean;
   onHover: (name: string | null) => void;
   onSelect: (name: string) => void;
   // Set by this component: finds a part a few pixels away from a missed click.
@@ -20,7 +22,7 @@ function partOf(model: LoadedModel, obj: THREE.Object3D): string | null {
   return model.entries.find((e) => e.mesh === obj)?.part ?? null;
 }
 
-export function ModelScene({ model, fitKey, selected, hovered, wireframe, onHover, onSelect, pickNear }: Props) {
+export function ModelScene({ model, fitKey, selected, hovered, wireframe, distinct, onHover, onSelect, pickNear }: Props) {
   const bounds = useBounds();
   const camera = useThree((s) => s.camera);
   const dom = useThree((s) => s.gl.domElement);
@@ -55,20 +57,21 @@ export function ModelScene({ model, fitKey, selected, hovered, wireframe, onHove
     model.ghost.opacity = selected ? 0.25 : 0.4;
     model.ghost.wireframe = wireframe;
     for (const e of model.entries) {
-      for (const m of [...e.base, ...e.hover, ...e.focus]) {
+      const tint = distinct ? e.tint : null;
+      for (const m of [...e.base, ...e.hover, ...e.focus, ...(e.tint ? [e.tint.base, e.tint.hover, e.tint.focus] : [])]) {
         if (!(m instanceof THREE.MeshStandardMaterial)) continue;
         m.wireframe = wireframe;
         // Thin lines catch little light; extra glow keeps them in the part's colour.
         m.emissiveIntensity = (m.userData.glow ?? 0) + (wireframe ? 0.5 : 0);
       }
       let next: THREE.Material | THREE.Material[];
-      if (!active) next = wireframe ? e.base : e.original;
-      else if (e.part === selected) next = e.focus;
-      else if (e.part === hovered) next = selected ? e.hover : e.focus;
+      if (!active) next = tint ? tint.base : wireframe ? e.base : e.original;
+      else if (e.part === selected) next = tint ? tint.focus : e.focus;
+      else if (e.part === hovered) next = tint ? (selected ? tint.hover : tint.focus) : selected ? e.hover : e.focus;
       else next = model.ghost;
       e.mesh.material = Array.isArray(next) && next.length === 1 ? next[0] : next;
     }
-  }, [model, selected, hovered, wireframe]);
+  }, [model, selected, hovered, wireframe, distinct]);
 
   // Frame the whole model when a new picture's model arrives and when the selection
   // is cleared; a thickness swap keeps fitKey and selection, so the camera stays put.
