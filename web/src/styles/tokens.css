@@ -1,0 +1,91 @@
+/* Design tokens. Every value comes from docs/DESIGN.md sections 3-7; change that doc first. */
+
+:root {
+  /* 3. Type */
+  --font-sans: "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --weight-light: 300;
+  --weight-regular: 400;
+  --weight-medium: 500; /* never above 500 */
+  --eyebrow-tracking: .14em;
+
+  /* 4. Colour (seorak.app, VERIFIED 2026-11-28) */
+  --field: #fbfbfc;
+  --ink: #121317;
+  --muted: rgba(18,19,23,.58);
+  --faint: rgba(18,19,23,.40);
+  --hairline: rgba(18,19,23,.08);
+  --accent: #a896d4;
+  --accent-alt: #b9a8e0;
+  --mesh: radial-gradient(120% 78% at 50% -10%, rgba(168,150,212,.32) 0%, transparent 56%),
+          radial-gradient(72% 56% at 6% 0%,   rgba(150,182,222,.30) 0%, transparent 52%),
+          radial-gradient(72% 56% at 94% -2%, rgba(228,196,214,.28) 0%, transparent 52%),
+          linear-gradient(180deg, #f5f2fa 0%, #fbfbfc 50%, #f6f3fb 100%);
+
+  /* Medical marks: marks only, never chrome */
+  --mark-damaged: #e23d2d;
+  --mark-important: #f5b82e;
+  --mark-info: #3b5bdb;
+
+  /* 5. Liquid glass (seorak) */
+  --glass-fill: radial-gradient(132% 92% at 16% -14%, rgba(255,255,255,.6) 0%, rgba(255,255,255,0) 46%),
+    linear-gradient(168deg, color-mix(in srgb, var(--accent) 16%, rgba(255,255,255,.72)) 0%,
+                    rgba(255,255,255,.5) 48%, rgba(248,248,252,.46) 100%);
+  /* DESIGN.md gives only "accent 40% -> 20%" for the selected chip; same layers as --glass-fill */
+  --glass-fill-live: radial-gradient(132% 92% at 16% -14%, rgba(255,255,255,.6) 0%, rgba(255,255,255,0) 46%),
+    linear-gradient(168deg, color-mix(in srgb, var(--accent) 40%, rgba(255,255,255,.72)) 0%,
+                    color-mix(in srgb, var(--accent) 20%, rgba(255,255,255,.5)) 100%);
+  --glass-rim: linear-gradient(145deg, rgba(190,198,214,.5) 0%, rgba(255,255,255,.95) 30%,
+    rgba(206,198,220,.46) 50%, rgba(255,255,255,.92) 70%, rgba(186,194,212,.5) 100%);
+  --glass-shadow: 0 14px 34px rgba(15,18,28,.12), 0 1px 0 rgba(255,255,255,.72) inset, 0 -1px 0 rgba(255,255,255,.4) inset;
+  --glass-blur: blur(26px) saturate(135%);
+  --glass-glow: 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent), 0 8px 22px color-mix(in srgb, var(--accent) 28%, transparent);
+
+  /* 5.1 1321 shapes, teal shadows swapped for the seorak shadow colour (15,18,28) */
+  --button-shadow: inset 0 1px 1px rgba(255,255,255,.8), inset 0 -1px 2px rgba(15,18,28,.1), 0 14px 34px rgba(15,18,28,.14);
+  --button-quiet-shadow: inset 0 1px rgba(255,255,255,.8), 0 8px 22px rgba(15,18,28,.05);
+  --glass-shadow-panel: inset 0 1px 1px rgba(255,255,255,.72), inset 0 -1px 2px rgba(15,18,28,.08), 0 18px 55px rgba(15,18,28,.12);
+  --glass-blur-compact: 16px; --glass-saturation-compact: 1.35;
+  --glass-blur-panel: 30px;   --glass-saturation-panel: 1.7;
+  /* 1321's --line-strong has no value in DESIGN.md: one step up from --hairline */
+  --line-strong: rgba(18,19,23,.14);
+
+  /* 5.2 CTA pill shadow, same swap */
+  --cta-shadow: inset 0 1px 1px rgba(255,255,255,.86), inset 0 -1px 2px rgba(15,18,28,.1), 0 14px 38px rgba(15,18,28,.16);
+
+  /* 5.3 Dark glass over the 3D scene (glendonchin.com) */
+  --dark-glass: #0d101c7a;
+  --dark-glass-hover: #121626a3;
+  --dark-glass-edge: #ffffff29;
+  --dark-glass-active: #ffffff29;
+  --dark-glass-active-edge: #ffffff52;
+  --dark-ink: #f3f5fb;
+  --dark-ink-dim: #f3f5fbb8;
+  --dark-ink-faint: #f3f5fb7a;
+  --dark-radius: 10px;
+  --control: 36px;
+
+  /* 6. Shape and space */
+  --radius-card: 14px;
+  --radius-control: 10px;
+  --radius-pill: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 18px;
+  --space-5: 28px;
+  --space-6: 34px;
+  --page-pad: 56px;
+
+  /* 7. Motion */
+  --ease: cubic-bezier(.25,.1,.25,1);
+  --ease-enter: cubic-bezier(.22,1,.36,1);
+  --dur-fast: 140ms;
+  --dur-mid: 220ms;
+  --dur-slow: 320ms;
+  --press-scale: .97;
+}
+
+@media (max-width: 720px) {
+  :root { --page-pad: 20px; }
+}
