@@ -60,6 +60,9 @@ const TISSUE: Record<string, string> = {
 // further part of a tissue is a little darker or lighter than the last.
 const SHADES = [0, -0.07, 0.05, -0.12, 0.09];
 
+// What the question is about stands out from every tissue colour and from the drawing's own.
+export const FOCUS_COLOR = "#e2432c";
+
 // Only parts whose tissue is known get a colour; null when none is, so the drawing's colours stay.
 export function tissueColors(manifest: Part[], layout: Layout | null): Map<string, string> | null {
   const tissue = new Map<string, string>();

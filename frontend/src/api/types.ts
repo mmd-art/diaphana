@@ -58,6 +58,8 @@ export interface Layout {
   estimated: boolean;
   side_anterior: "left" | "right" | null;
   parts: LayoutPart[];
+  // Part names the user's question is about (D-018); absent when none.
+  focus?: string[];
 }
 
 export type Vec3 = [number, number, number];

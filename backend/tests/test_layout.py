@@ -354,7 +354,7 @@ async def test_old_call_without_side_svg_still_works():
 
 def test_schema_asks_for_anchors_and_side_name_pairs():
     fields = layout._DraftLayout.model_fields
-    assert list(fields)[-2:] == ["side_anterior", "side_names"]
+    assert list(fields)[-3:] == ["side_anterior", "side_names", "focus"]
     assert "anchors" in layout._DraftPart.model_fields
     assert set(layout._DraftPair.model_fields) == {"front", "side"}
 
@@ -491,3 +491,21 @@ def test_tissue_is_kept_only_when_it_is_a_known_word():
     assert out["a"]["tissue"] == "bone"
     assert all("tissue" not in out[n] for n in "bcd")
     assert "tissue" in layout._DraftPart.model_fields and "tissue:" in layout.SYSTEM_INSTRUCTION
+
+
+# -- focus, the parts asked about (D-018) -----------------------------------------------
+
+def _focus_of(focus):
+    from app import layout
+    parts = [{"name": n, "label": n.upper(), "kind": "region"} for n in ("a", "b", "c", "d")]
+    raw = {"parts": [{"name": p["name"], "z": 0, "depth": 1, "form": "solid"} for p in parts], "focus": focus}
+    return layout.validate(raw, parts, has_side=False).get("focus")
+
+
+def test_focus_keeps_known_part_names_once():
+    assert _focus_of(["b", "B", "nobody", 3, "a"]) == ["b", "a"]
+
+
+@pytest.mark.parametrize("focus", [None, "a", [], ["nobody"], ["a", "b", "c", "d"]])
+def test_focus_is_absent_when_empty_unknown_or_most_of_the_picture(focus):
+    assert _focus_of(focus) is None

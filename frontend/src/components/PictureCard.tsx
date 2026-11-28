@@ -42,6 +42,29 @@ function downloadSvg(markup: string, name: string) {
   setTimeout(() => URL.revokeObjectURL(href), 1000);
 }
 
+// A ring around each part the question is about (D-018). Part boxes are in the model's frame:
+// centred, y up, the drawing's larger side spanning 2.0; the ring is padded so it clears the part.
+function rings(status: PictureStatus, size: [number, number]) {
+  const focus = new Set(status.layout?.focus ?? []);
+  const [w, h] = size;
+  const unit = Math.max(w, h) / 2;
+  const out: { name: string; left: number; top: number; width: number; height: number }[] = [];
+  for (const p of status.manifest ?? []) {
+    if (!focus.has(p.name) || !Array.isArray(p.bbox)) continue;
+    const [[x0, y0], [x1, y1]] = p.bbox;
+    if (![x0, y0, x1, y1].every(Number.isFinite)) continue;
+    const pad = 0.35 * Math.max(x1 - x0, y1 - y0) + 0.02;
+    out.push({
+      name: p.name,
+      left: (((x0 - pad) * unit + w / 2) / w) * 100,
+      top: ((h / 2 - (y1 + pad) * unit) / h) * 100,
+      width: (((x1 - x0 + 2 * pad) * unit) / w) * 100,
+      height: (((y1 - y0 + 2 * pad) * unit) / h) * 100,
+    });
+  }
+  return out;
+}
+
 const CHECKING_LINE = "Checking the picture and arranging the parts…";
 
 // A missing verdict (no Gemini key, or an older backend) shows nothing rather than
@@ -144,6 +167,11 @@ export const PictureCard = memo(function PictureCard({ index, status, hasViewer,
         {svg?.svg ? (
           <div className="stack" style={{ "--ar": svg.svg.size[0] / svg.svg.size[1] } as CSSProperties}>
             <div className="svg-layer" style={{ opacity: photoUrl ? 1 - mix / 100 : 1 }} dangerouslySetInnerHTML={{ __html: svg.svg.markup }} />
+            {rings(status, svg.svg.size).map((r) => (
+              <span key={r.name} className="ask-ring" style={{ left: `${r.left}%`, top: `${r.top}%`, width: `${r.width}%`, height: `${r.height}%` }}>
+                <span className="ask-ring-label">Asked about</span>
+              </span>
+            ))}
             {photoUrl && (
               <img className="photo-layer" src={photoUrl} alt="Generated photo-style version of the drawing" style={{ opacity: mix / 100 }} />
             )}

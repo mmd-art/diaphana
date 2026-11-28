@@ -2,7 +2,7 @@ import { useBounds } from "@react-three/drei";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import * as THREE from "three";
-import type { LoadedModel } from "./loadModel";
+import { FOCUS_COLOR, type LoadedModel } from "./loadModel";
 
 interface Props {
   model: LoadedModel;
@@ -12,6 +12,8 @@ interface Props {
   wireframe: boolean;
   // Part name -> tissue colour; null shows the drawing's own colours.
   tints: Map<string, string> | null;
+  // Parts the question is about: shown in the focus colour with a steady glow (D-018).
+  focus: Set<string>;
   onHover: (name: string | null) => void;
   onSelect: (name: string) => void;
   // Set by this component: finds a part a few pixels away from a missed click.
@@ -22,7 +24,7 @@ function partOf(model: LoadedModel, obj: THREE.Object3D): string | null {
   return model.entries.find((e) => e.mesh === obj)?.part ?? null;
 }
 
-export function ModelScene({ model, fitKey, selected, hovered, wireframe, tints, onHover, onSelect, pickNear }: Props) {
+export function ModelScene({ model, fitKey, selected, hovered, wireframe, tints, focus, onHover, onSelect, pickNear }: Props) {
   const bounds = useBounds();
   const camera = useThree((s) => s.camera);
   const dom = useThree((s) => s.gl.domElement);
@@ -57,7 +59,8 @@ export function ModelScene({ model, fitKey, selected, hovered, wireframe, tints,
     model.ghost.opacity = selected ? 0.25 : 0.4;
     model.ghost.wireframe = wireframe;
     for (const e of model.entries) {
-      const colour = e.part ? tints?.get(e.part) : undefined;
+      const asked = !!e.part && focus.has(e.part);
+      const colour = asked ? FOCUS_COLOR : e.part ? tints?.get(e.part) : undefined;
       const tint = colour ? e.tint : null;
       if (tint && colour)
         for (const m of [tint.base, tint.hover, tint.focus] as THREE.MeshStandardMaterial[]) {
@@ -68,7 +71,7 @@ export function ModelScene({ model, fitKey, selected, hovered, wireframe, tints,
         if (!(m instanceof THREE.MeshStandardMaterial)) continue;
         m.wireframe = wireframe;
         // Thin lines catch little light; extra glow keeps them in the part's colour.
-        m.emissiveIntensity = (m.userData.glow ?? 0) + (wireframe ? 0.5 : 0);
+        m.emissiveIntensity = (m.userData.glow ?? 0) + (wireframe ? 0.5 : 0) + (asked && tint && (m === tint.base || m === tint.hover || m === tint.focus) ? 0.35 : 0);
       }
       let next: THREE.Material | THREE.Material[];
       if (!active) next = tint ? tint.base : wireframe ? e.base : e.original;
@@ -77,7 +80,7 @@ export function ModelScene({ model, fitKey, selected, hovered, wireframe, tints,
       else next = model.ghost;
       e.mesh.material = Array.isArray(next) && next.length === 1 ? next[0] : next;
     }
-  }, [model, selected, hovered, wireframe, tints]);
+  }, [model, selected, hovered, wireframe, tints, focus]);
 
   // Frame the whole model when a new picture's model arrives and when the selection
   // is cleared; a thickness swap keeps fitKey and selection, so the camera stays put.

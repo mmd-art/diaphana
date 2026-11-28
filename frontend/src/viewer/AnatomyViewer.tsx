@@ -3,7 +3,7 @@ import { Canvas } from "@react-three/fiber";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, safeUrl } from "../api/client";
 import { THICKNESS_MAX, THICKNESS_MIN, type Layout, type LayoutPart, type Part } from "../api/types";
-import { disposeModel, loadModel, tissueColors, type LoadedModel } from "./loadModel";
+import { disposeModel, FOCUS_COLOR, loadModel, tissueColors, type LoadedModel } from "./loadModel";
 import { ModelScene } from "./ModelScene";
 import { PinTracker } from "./Pins";
 
@@ -87,6 +87,7 @@ export const AnatomyViewer = memo(function AnatomyViewer({ source }: { source: V
   // From the picture's own layout even in flat relief: what a part is made of does not depend on depth.
   const tissue = useMemo(() => tissueColors(manifest, source.layout), [manifest, source.layout]);
   const tints = byTissue ? tissue : null;
+  const focus = useMemo(() => new Set((source.layout?.focus ?? []).filter((n) => typeof n === "string")), [source.layout]);
   const depthByName = useMemo(() => {
     const m = new Map<string, LayoutPart>();
     for (const p of layout?.parts ?? []) if (p && typeof p.name === "string" && Number.isFinite(p.z)) m.set(p.name, p);
@@ -214,9 +215,10 @@ export const AnatomyViewer = memo(function AnatomyViewer({ source }: { source: V
                 onBlur={() => setHovered(null)}
                 onClick={() => select(p.name)}
               >
-                <span className="swatch" style={{ background: tints?.get(p.name) ?? p.color }} aria-hidden />
+                <span className="swatch" style={{ background: focus.has(p.name) ? FOCUS_COLOR : (tints?.get(p.name) ?? p.color) }} aria-hidden />
                 <span className="part-text">
                   <span className="part-label">{p.label}</span>
+                  {focus.has(p.name) && <span className="asked">asked about</span>}
                   {d?.source === "side_view" && <span className="measured" title="Depth measured from the side view">measured</span>}
                 </span>
                 {d && (
@@ -336,6 +338,7 @@ export const AnatomyViewer = memo(function AnatomyViewer({ source }: { source: V
                   hovered={hovered}
                   wireframe={wireframe}
                   tints={tints}
+                  focus={focus}
                   onHover={hover}
                   onSelect={select}
                   pickNear={pickNear}

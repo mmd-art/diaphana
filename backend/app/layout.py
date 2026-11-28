@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 Z_MIN, Z_MAX = -1.0, 1.0
 DEPTH_MIN, DEPTH_MAX = 0.2, 2.5
 FORMS = {"solid", "sheet", "cord"}
+MAX_FOCUS = 3
 TISSUES = {"bone", "cartilage", "ligament", "tendon", "muscle", "skin", "fat", "artery", "vein", "nerve",
            "membrane", "fluid", "organ", "other"}
 AT = {"front": "front", "centre": "centre", "center": "centre", "back": "back"}
@@ -68,6 +69,7 @@ class _DraftLayout(BaseModel):
     parts: list[_DraftPart]
     side_anterior: str
     side_names: list[_DraftPair]
+    focus: list[str]
 
 
 SYSTEM_INSTRUCTION = """\
@@ -132,6 +134,11 @@ THIS picture that is the same real structure as a side-view part with a differen
 parts (a left and a right one, an inner and an outer one) and the side picture draws them as one, \
 each of them gets a pair with that one side name. Leave out parts whose name is the same in both \
 pictures and parts the side picture does not show.
+
+6. focus: the names of the parts of THIS picture that the user's question is about: the structure \
+the question names as injured, diseased, treated or simply asked about. Usually one part, sometimes \
+two or three. Empty when the question is about the subject as a whole or about none of the listed \
+parts. It is used to point the part out to the reader; it does not say the picture shows damage.
 
 Rules:
 - Answer only for the names in the given lists, each name of this picture exactly once in parts, \
@@ -307,6 +314,14 @@ def validate(raw: Any, parts: list[dict], *, has_side: bool, side_parts: list[di
     names = _side_names(raw.get("side_names"), resolve, side_parts) if has_side and side_parts else {}
     if names:  # absent rather than empty, so a layout without a side view keeps its old shape (D-018)
         out["side_names"] = names
+    focus: list[str] = []
+    for f in (raw.get("focus") if isinstance(raw.get("focus"), list) else [])[:MAX_FOCUS * 4]:
+        name = resolve(f)
+        if name in got and name not in focus:
+            focus.append(name)
+    # Pointing at most of the picture points at nothing, so an answer that long is dropped whole (D-018)
+    if focus and len(focus) <= MAX_FOCUS:
+        out["focus"] = focus
     return out
 
 

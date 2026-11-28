@@ -300,3 +300,16 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
 }
+
+/* The part the question is about (D-018): our mark over the drawing, never part of it. */
+.ask-ring {
+  position: absolute; box-sizing: border-box; pointer-events: none;
+  border: 2.5px solid var(--danger); border-radius: 50%;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent);
+}
+.ask-ring-label {
+  position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -4px);
+  padding: 1px 7px; border-radius: 999px; white-space: nowrap;
+  font-size: 11px; line-height: 1.5; color: #fff; background: var(--danger);
+}
+.asked { font-size: 11px; line-height: 1.3; color: var(--danger); }
