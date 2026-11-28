@@ -170,3 +170,90 @@ def test_layout_single_region_parts_are_watertight(swept):
             assert mesh.is_watertight, m["name"]
             checked += 1
     assert checked > 0
+
+
+# -- anchored cords (D-017) -----------------------------------------------------------
+
+F13_KNEE = "f13_knee_front_view.svg"
+CORD = "anterior_cruciate_ligament"
+
+
+def _cord_layout(anchors) -> dict:
+    # Sample anchors: test input, not anatomy the app knows.
+    return _layout([{"name": "femur", "z": 0.0}, {"name": "tibia", "z": 0.0},
+                    {"name": CORD, "z": 0.0, "form": "cord", "anchors": anchors}])
+
+
+def test_anchored_cord_runs_from_back_to_front():
+    svg = _svg(F13_KNEE)
+    _, draped = InflationBuilder().build(svg, layout=_cord_layout([]))
+    _, fixed = InflationBuilder().build(svg, layout=_cord_layout(
+        [{"to": "femur", "at": "back"}, {"to": "tibia", "at": "front"}]))
+    lo = lambda m: _by_name(m)[CORD]["bbox"][0][2]
+    femur = _by_name(fixed)["femur"]
+    # Draped, the cord never leaves the front skin; anchored, one end reaches behind the bone's middle.
+    assert lo(draped) > femur["centroid"][2]
+    assert lo(fixed) < femur["centroid"][2] - 0.02
+    assert _by_name(fixed)[CORD]["bbox"][1][2] > femur["centroid"][2]
+
+
+@pytest.mark.parametrize("anchors", [
+    None, "femur", [1, None, {}], [{"to": "nobody", "at": "front"}], [{"to": "femur", "at": "sideways"}],
+    [{"to": CORD, "at": "front"}], [{"to": "femur", "at": "front"}] * 50,
+])
+def test_unusable_anchors_build_as_without(anchors):
+    svg = _svg(F13_KNEE)
+    plain, _ = InflationBuilder().build(svg, layout=_cord_layout([]))
+    if anchors == [{"to": "femur", "at": "front"}] * 50:
+        InflationBuilder().build(svg, layout=_cord_layout(anchors))   # one usable anchor: must still build
+        return
+    got, _ = InflationBuilder().build(svg, layout=_cord_layout(anchors))
+    assert got == plain
+
+
+# -- measured rows from the side view (D-017) -----------------------------------------
+
+def _measured_layout() -> dict:
+    from app.svg2mesh.sideview import measure_side_view
+    layout = measure_side_view(_svg(F13_KNEE), _svg("f13_knee_side_view.svg"), "right")
+    assert layout and layout.get("depth_span") and any("profile" in p for p in layout["parts"])
+    return layout
+
+
+def test_measured_rows_give_the_bones_their_side_view_depth():
+    svg = _svg(F13_KNEE)
+    layout = _measured_layout()
+    plain_glb, plain = InflationBuilder().build(svg)
+    glb, deep = InflationBuilder().build(svg, layout=layout)
+    assert _node_names(glb) == _node_names(plain_glb)
+    extent = lambda m, n: _by_name(m)[n]["bbox"][1][2] - _by_name(m)[n]["bbox"][0][2]
+    for name in ("femur", "tibia"):
+        rows = next(p["profile"] for p in layout["parts"] if p["name"] == name)
+        # The part is as deep as its deepest measured row, give or take the smoothing, not relief-thin.
+        assert extent(deep, name) == pytest.approx(2 * max(rows["half"]), rel=0.25)
+        assert extent(deep, name) > 1.5 * extent(plain, name) or extent(deep, name) > 0.3
+        # The front outline is still the drawing's.
+        for k in (0, 1):
+            assert _by_name(deep)[name]["bbox"][0][k] == pytest.approx(_by_name(plain)[name]["bbox"][0][k], abs=1e-3)
+            assert _by_name(deep)[name]["bbox"][1][k] == pytest.approx(_by_name(plain)[name]["bbox"][1][k], abs=1e-3)
+
+
+@pytest.mark.parametrize("profile", [
+    "rows", 3, {}, {"y": [0, 1], "mid": [0], "half": [1, 1]}, {"y": [0, 1], "mid": [0, float("nan")], "half": [1, 1]},
+    {"y": [0, 1], "mid": [0, 0], "half": [-1, -1]},
+])
+def test_unreadable_profile_builds_as_without(profile):
+    svg = _svg(F13_KNEE)
+    rows = [{"name": "femur", "z": 0.2}, {"name": "tibia", "z": -0.2}]
+    plain, _ = InflationBuilder().build(svg, layout=_layout(rows))
+    got, _ = InflationBuilder().build(svg, layout=_layout([{**rows[0], "profile": profile}, rows[1]]))
+    assert got == plain
+
+
+@pytest.mark.parametrize("span", ["wide", -1, 0, 0.001, 99, float("nan"), None])
+def test_unusable_depth_span_is_ignored(span):
+    svg = _svg(F13_KNEE)
+    rows = [{"name": "femur", "z": 0.2}, {"name": "tibia", "z": -0.2}]
+    plain, _ = InflationBuilder().build(svg, layout=_layout(rows))
+    got, _ = InflationBuilder().build(svg, layout={**_layout(rows), "depth_span": span})
+    assert got == plain

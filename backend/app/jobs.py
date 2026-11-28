@@ -50,7 +50,7 @@ Planner = Callable[[str, str], Awaitable[Any]]
 Rephrase = Callable[[str, str], Awaitable[str]]
 Judge = Callable[..., Awaitable[Any]]
 Layouter = Callable[..., Awaitable[Any]]
-SideMeasurer = Callable[[str, str, str], Any]
+SideMeasurer = Callable[..., Any]
 Merge = Callable[[Any, Any], Any]
 
 
@@ -488,8 +488,9 @@ class JobStore:
         side_svg = await self._side_svg(job_id, pid)
         side_parts = await self._describe(job_id, pid, side_svg) if side_svg else None
         try:
+            # The side picture itself goes along so Gemini can pair names across the views (D-017).
             layout = _json_dict(await self.layouter(parts, topic=topic, request=st["request"],
-                                                    svg=svg, side_parts=side_parts))
+                                                    svg=svg, side_parts=side_parts, side_svg=side_svg))
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -501,7 +502,8 @@ class JobStore:
         anterior = layout.get("side_anterior")
         if side_svg and anterior in ("left", "right") and self.side_measurer and self.merge:
             try:
-                measured = await asyncio.to_thread(self.side_measurer, svg, side_svg, anterior)
+                names = layout.get("side_names") if isinstance(layout.get("side_names"), dict) else None
+                measured = await asyncio.to_thread(self.side_measurer, svg, side_svg, anterior, names)
                 merged = _json_dict(self.merge(layout, measured)) if measured else None
                 if merged is not None:
                     layout = merged

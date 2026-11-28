@@ -35,6 +35,11 @@ SPREAD = 0.45           # touching parts' planes stay within this × the sum of 
 DEPTH_LIMITS = (0.2, 2.5)
 FORMS = ("solid", "sheet", "cord")
 MAX_LAYOUT_PARTS = 400
+ANCHOR_AT = ("front", "centre", "back")
+MAX_ANCHORS = 8         # a cord joins two parts; more than a handful is not an attachment list
+# A measured half-extent outside this range (scene is 2.0 wide) is a failed registration, not a
+# subject: thinner than a sheet or deeper than the picture is wide (D-017).
+SPAN_LIMITS = (0.05, 1.5)
 
 
 @dataclass
@@ -42,6 +47,8 @@ class _Place:
     z: float
     depth: float = 1.0
     form: str = "solid"
+    anchors: tuple[tuple[str, str], ...] = ()
+    rows: object | None = None   # a rowprofile.RowProfile measured from the side view (D-017)
 
 
 def _finite(v) -> float | None:
@@ -72,8 +79,37 @@ def _read_layout(layout, names: set[str]) -> dict[str, _Place] | None:
         form = row.get("form")
         plan[name] = _Place(float(np.clip(z, -1.0, 1.0)),
                             1.0 if d is None else float(np.clip(d, *DEPTH_LIMITS)),
-                            form if form in FORMS else "solid")
+                            form if form in FORMS else "solid",
+                            _read_anchors(row.get("anchors"), name, names), _read_rows(row.get("profile")))
     return plan or None
+
+
+def _read_anchors(raw, own: str, names: set[str]) -> tuple[tuple[str, str], ...]:
+    if not isinstance(raw, list):
+        return ()
+    out: list[tuple[str, str]] = []
+    for a in raw[:MAX_ANCHORS]:
+        if not isinstance(a, dict):
+            continue
+        to, at = a.get("to"), a.get("at")
+        if isinstance(to, str) and to in names and to != own and at in ANCHOR_AT and (to, at) not in out:
+            out.append((to, at))
+    return tuple(out)
+
+
+def _read_rows(raw):
+    if raw is None:
+        return None
+    try:
+        from . import rowprofile
+        return rowprofile.read(raw)
+    except Exception:
+        return None   # a profile we cannot read only costs the part its measured depth (D-017)
+
+
+def _read_span(layout) -> float | None:
+    v = _finite(layout.get("depth_span")) if isinstance(layout, dict) else None
+    return v if v is not None and SPAN_LIMITS[0] <= v <= SPAN_LIMITS[1] else None
 
 
 class ModelBuilder(Protocol):
@@ -217,7 +253,7 @@ class InflationBuilder:
         parts, s, norm_geom, norm_pts = self._setup(svg)
         plan = _read_layout(layout, {p.name for p in parts})
         if plan is not None:
-            return self._build_layout(parts, s, norm_geom, norm_pts, thickness, plan)
+            return self._build_layout(parts, s, norm_geom, norm_pts, thickness, plan, _read_span(layout))
 
         pieces = self._mesh_pieces(self._pieces(parts, norm_geom), thickness)
         peak = self._peaks(pieces)
@@ -251,13 +287,18 @@ class InflationBuilder:
 
         return self._finish(parts, geo, visible)
 
-    def _build_layout(self, parts, s, norm_geom, norm_pts, thickness, plan) -> tuple[bytes, list[dict]]:
+    def _build_layout(self, parts, s, norm_geom, norm_pts, thickness, plan,
+                      span: float | None = None) -> tuple[bytes, list[dict]]:
         """Place each part at the depth the layout gives it, keeping the drawing's paint order
         visible from the front (D-016)."""
         pieces = self._mesh_pieces(self._pieces(parts, norm_geom), thickness)
         peak = self._peaks(pieces)
         cap = PEAK_CAP * thickness
-        unit = DEPTH_RANGE * thickness
+        # With a side view the subject's real depth is known, so estimated parts are placed on
+        # the measured scale instead of the relief's (D-017).
+        unit = (span if span is not None else DEPTH_RANGE) * thickness
+        anchored = any(pl.anchors for pl in plan.values())
+        solids: list = []
 
         visible: dict[int, dict[str, float]] = {}
         field = _HeightField(floor=-np.inf)
@@ -267,24 +308,35 @@ class InflationBuilder:
         half = {k: self._target_peak(pk, cap, plan.get(owner[k])) for k, pk in peak.items()}
         # Unplanned parts start on the middle plane; _compact and the visibility rule below move them.
         start = {k: unit * plan[owner[k]].z if owner[k] in plan else 0.0 for k in peak}
-        planes = self._compact(pieces, start, half)
+        # Compacting pulls parts towards each other to hide an estimate's gaps; measured planes
+        # are where the parts are, so they are left alone (D-017).
+        planes = self._compact(pieces, start, half) if span is None else start
         centre: dict[int, float] = {}
         for pc in sorted(pieces, key=lambda q: (q.depth, q.part.order)):
             pk = peak[id(pc.part)]
             if pk > 0:
                 pc.prof.scale *= half[id(pc.part)] / pk
             c = planes[id(pc.part)]
-            h = pc.prof.scale * np.sqrt(pc.prof.u)
-            # The front view must still show what the SVG painted last, so a piece whose core would
-            # sit behind earlier fronts comes forward just enough; its rim may still tuck in.
-            core = ~pc.flat.boundary & (h >= CORE * h.max())
-            if core.any():
-                need = field.values(pc.flat.xy[core]) + CLEAR * thickness - (c + h[core])
-                need = need[np.isfinite(need)]
-                if len(need):
-                    c += max(0.0, float(np.percentile(need, 90)))
+            pl = plan.get(pc.part.name)
+            blob = self._measured(pc, pl, thickness)
+            if blob is None:
+                h = pc.prof.scale * np.sqrt(pc.prof.u)
+                # The front view must still show what the SVG painted last, so a piece whose core would
+                # sit behind earlier fronts comes forward just enough; its rim may still tuck in.
+                core = ~pc.flat.boundary & (h >= CORE * h.max())
+                if core.any():
+                    need = field.values(pc.flat.xy[core]) + CLEAR * thickness - (c + h[core])
+                    need = need[np.isfinite(need)]
+                    if len(need):
+                        c += max(0.0, float(np.percentile(need, 90)))
+                blob = inflate.solid(pc.flat, pc.prof, c, back_ratio=1.0)
+            else:
+                # A measured part stays where the side view puts it, even if that hides it from
+                # the front: moving it would trade a measurement for a guess (D-017).
+                c = float(np.median(blob.front[pc.flat.boundary])) if pc.flat.boundary.any() else c
             centre[id(pc.part)] = max(centre.get(id(pc.part), -np.inf), c)
-            blob = inflate.solid(pc.flat, pc.prof, c, back_ratio=1.0)
+            if anchored:
+                solids.append(self._solid_of(pc, blob))
             field.add(pc.flat, blob.front)
             fc = self._face_colors(blob.face_xy, pc.members)
             geo[id(pc.part)].append((blob.vertices, blob.faces, blob.normals, fc))
@@ -294,14 +346,17 @@ class InflationBuilder:
 
         surface = self._merge(surface_parts)
         order = np.concatenate(painted) if painted else np.zeros(0, int)
+        surfaces = self._surfaces(solids)
         for p in parts:
             pl = plan.get(p.name)
             c = centre.get(id(p), unit * pl.z if pl else 0.0)
             for st, r, pts in self._stroke_paths(p, s, norm_pts):
-                # A stroke rests on what was painted before it, as in the drawing; gaps between
-                # supports are bridged so a cord spans them instead of dropping to its plane.
-                center = tubes.drape(pts, r, surface, st.closed, allow=order <= st.index,
-                                     empty_z=c + r, bridge=True)
+                center = self._anchored(pts, r, st.closed, pl, surfaces, c + r)
+                if center is None:
+                    # A stroke rests on what was painted before it, as in the drawing; gaps between
+                    # supports are bridged so a cord spans them instead of dropping to its plane.
+                    center = tubes.drape(pts, r, surface, st.closed, allow=order <= st.index,
+                                         empty_z=c + r, bridge=True)
                 tm = tubes.tube(center, r, st.closed and len(pts) > 2)
                 if tm is None:
                     continue
@@ -309,6 +364,54 @@ class InflationBuilder:
                 geo[id(p)].append((tm.vertices, tm.faces, tm.normals, fc))
 
         return self._finish(parts, geo, visible)
+
+    @staticmethod
+    def _measured(pc: _Piece, pl: _Place | None, thickness: float):
+        """The piece shaped by its side-view rows, or None to inflate it as usual (D-017)."""
+        if pl is None or pl.rows is None:
+            return None
+        try:
+            from . import rowprofile
+            blob = rowprofile.solid(pc.flat, pc.prof, pl.rows, thickness)
+            if np.isfinite(blob.vertices).all() and np.isfinite(blob.normals).all():
+                return blob
+        except Exception:
+            pass
+        return None
+
+    @staticmethod
+    def _solid_of(pc: _Piece, blob):
+        from . import anchor
+        n = len(pc.flat.xy)
+        back = np.array(blob.front, dtype=float)
+        inner = np.flatnonzero(~pc.flat.boundary)
+        # Only the first rows after the front sheet are the back sheet: a measured blob appends more.
+        back[inner] = blob.vertices[n:n + len(inner), 2]
+        return anchor.Solid(pc.part.name, pc.flat, np.asarray(blob.front, float), back)
+
+    @staticmethod
+    def _surfaces(solids: list):
+        if not solids:
+            return None
+        try:
+            from . import anchor
+            return anchor.Surfaces(solids)
+        except Exception:
+            return None
+
+    @staticmethod
+    def _anchored(pts, r: float, closed: bool, pl: _Place | None, surfaces, fallback_z: float):
+        """A cord run between the parts it is fixed to, or None to lay it on the surface (D-017)."""
+        if pl is None or not pl.anchors or surfaces is None:
+            return None
+        try:
+            from . import anchor
+            path = anchor.anchored_path(pts, r, closed, list(pl.anchors), surfaces, fallback_z)
+        except Exception:
+            return None
+        if path is None or len(path) < 2 or not np.isfinite(path).all():
+            return None
+        return path
 
     @staticmethod
     def _compact(pieces: list[_Piece], plane: dict[int, float], half: dict[int, float]) -> dict[int, float]:

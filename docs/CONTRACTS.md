@@ -219,12 +219,14 @@ class InflationBuilder:
     def build(self, svg: str, thickness: float = 1.0, layout: dict | None = None) -> tuple[bytes, list[dict]]: ...
 # app/layout.py
 async def make_layout(parts: list[dict], *, topic: str, request: str, svg: str,
-                      side_parts: list[dict] | None = None, client=None, model=None) -> dict | None: ...
+                      side_parts: list[dict] | None = None, side_svg: str | None = None,
+                      client=None, model=None) -> dict | None: ...
 def merge_layouts(base: dict | None, measured: dict | None) -> dict | None: ...
 # app/judge.py
 async def judge_picture(*, request: str, kind: str, structures: list[str], parts: list[dict], svg: str,
                         client=None, model=None) -> dict | None: ...   # a Verdict
 # app/svg2mesh/sideview.py
-def measure_side_view(front_svg: str, side_svg: str, anterior: str) -> dict | None: ...   # a partial Layout
+def measure_side_view(front_svg: str, side_svg: str, anterior: str,
+                      names: dict[str, str] | None = None) -> dict | None: ...   # a partial Layout
 ```
 

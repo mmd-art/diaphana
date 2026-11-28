@@ -265,7 +265,7 @@ class Checks:
             raise self.judge_exc
         return self.verdicts.pop(0) if self.verdicts else self.verdict
 
-    async def layouter(self, parts, *, topic, request, svg, side_parts=None):
+    async def layouter(self, parts, *, topic, request, svg, side_parts=None, side_svg=None):
         self.laid.append({"parts": parts, "topic": topic, "side_parts": side_parts,
                           "t": time.perf_counter()})
         await asyncio.sleep(self.delay)
@@ -273,7 +273,7 @@ class Checks:
             raise self.layout_exc
         return self.layout_value
 
-    def side_measurer(self, front_svg, side_svg, anterior):
+    def side_measurer(self, front_svg, side_svg, anterior, names=None):
         self.measures.append((front_svg, side_svg, anterior))
         if self.measure_exc:
             raise self.measure_exc
