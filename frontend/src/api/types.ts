@@ -49,6 +49,8 @@ export interface LayoutPart {
   form: "solid" | "sheet" | "cord";
   attached_to: string[];
   source: "gemini" | "side_view";
+  // What the part is made of, estimated by Gemini; only picks its colour in 3D (D-018).
+  tissue?: string;
 }
 
 export interface Layout {

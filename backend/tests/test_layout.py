@@ -476,3 +476,18 @@ def test_copy_is_deep():
     out["parts"][0]["attached_to"].append("x")
     assert base["parts"][0]["anchors"] == [{"to": "part_b", "at": "front"}]
     assert base["parts"][0]["attached_to"] == ["part_b"]
+
+
+# -- tissue, the colour class (D-018) ---------------------------------------------------
+
+def test_tissue_is_kept_only_when_it_is_a_known_word():
+    from app import layout
+    parts = [{"name": n, "kind": "region"} for n in ("a", "b", "c", "d")]
+    raw = {"parts": [{"name": "a", "z": 0, "depth": 1, "form": "solid", "tissue": " Bone "},
+                     {"name": "b", "z": 0, "depth": 1, "form": "solid", "tissue": "adamantium"},
+                     {"name": "c", "z": 0, "depth": 1, "form": "solid", "tissue": 7},
+                     {"name": "d", "z": 0, "depth": 1, "form": "solid"}]}
+    out = {p["name"]: p for p in layout.validate(raw, parts, has_side=False)["parts"]}
+    assert out["a"]["tissue"] == "bone"
+    assert all("tissue" not in out[n] for n in "bcd")
+    assert "tissue" in layout._DraftPart.model_fields and "tissue:" in layout.SYSTEM_INSTRUCTION

@@ -10,8 +10,8 @@ interface Props {
   selected: string | null;
   hovered: string | null;
   wireframe: boolean;
-  // One flat colour per part instead of the drawing's own colours.
-  distinct: boolean;
+  // Part name -> tissue colour; null shows the drawing's own colours.
+  tints: Map<string, string> | null;
   onHover: (name: string | null) => void;
   onSelect: (name: string) => void;
   // Set by this component: finds a part a few pixels away from a missed click.
@@ -22,7 +22,7 @@ function partOf(model: LoadedModel, obj: THREE.Object3D): string | null {
   return model.entries.find((e) => e.mesh === obj)?.part ?? null;
 }
 
-export function ModelScene({ model, fitKey, selected, hovered, wireframe, distinct, onHover, onSelect, pickNear }: Props) {
+export function ModelScene({ model, fitKey, selected, hovered, wireframe, tints, onHover, onSelect, pickNear }: Props) {
   const bounds = useBounds();
   const camera = useThree((s) => s.camera);
   const dom = useThree((s) => s.gl.domElement);
@@ -57,7 +57,13 @@ export function ModelScene({ model, fitKey, selected, hovered, wireframe, distin
     model.ghost.opacity = selected ? 0.25 : 0.4;
     model.ghost.wireframe = wireframe;
     for (const e of model.entries) {
-      const tint = distinct ? e.tint : null;
+      const colour = e.part ? tints?.get(e.part) : undefined;
+      const tint = colour ? e.tint : null;
+      if (tint && colour)
+        for (const m of [tint.base, tint.hover, tint.focus] as THREE.MeshStandardMaterial[]) {
+          m.color.set(colour);
+          m.emissive.set(colour);
+        }
       for (const m of [...e.base, ...e.hover, ...e.focus, ...(e.tint ? [e.tint.base, e.tint.hover, e.tint.focus] : [])]) {
         if (!(m instanceof THREE.MeshStandardMaterial)) continue;
         m.wireframe = wireframe;
@@ -71,7 +77,7 @@ export function ModelScene({ model, fitKey, selected, hovered, wireframe, distin
       else next = model.ghost;
       e.mesh.material = Array.isArray(next) && next.length === 1 ? next[0] : next;
     }
-  }, [model, selected, hovered, wireframe, distinct]);
+  }, [model, selected, hovered, wireframe, tints]);
 
   // Frame the whole model when a new picture's model arrives and when the selection
   // is cleared; a thickness swap keeps fitKey and selection, so the camera stays put.

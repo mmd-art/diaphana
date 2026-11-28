@@ -27,6 +27,8 @@ log = logging.getLogger(__name__)
 Z_MIN, Z_MAX = -1.0, 1.0
 DEPTH_MIN, DEPTH_MAX = 0.2, 2.5
 FORMS = {"solid", "sheet", "cord"}
+TISSUES = {"bone", "cartilage", "ligament", "tendon", "muscle", "skin", "fat", "artery", "vein", "nerve",
+           "membrane", "fluid", "organ", "other"}
 AT = {"front": "front", "centre": "centre", "center": "centre", "back": "back"}
 MAX_ANCHORS = 4  # a cord runs between two places; more than a few entries is noise, not anatomy
 TIMEOUT_S = 45.0
@@ -49,6 +51,7 @@ class _DraftPart(BaseModel):
     form: str
     attached_to: list[str]
     anchors: list[_DraftAnchor]
+    tissue: str
 
 
 class _DraftPair(BaseModel):
@@ -107,6 +110,10 @@ cartilage layer, a membrane, a capsule, a valve leaflet), "cord" for a long thin
 ligament, a tendon, a vessel, a nerve).
 - attached_to: names of other parts in the list that this part is physically attached to or joined \
 with. Empty if none. Never the part itself.
+- tissue: what the part is made of, as one word from this list: bone, cartilage, ligament, tendon, \
+muscle, skin, fat, artery, vein, nerve, membrane, fluid, organ, other. Use "organ" for the tissue of \
+an organ that is none of the others, and "other" for anything that is not a body tissue (a label \
+mark, an implant, a tool) or that you cannot tell. It only decides the colour the part is shown in.
 - anchors: only for a part whose form is "cord"; empty for every other part. For each part in its \
 attached_to where the real cord is fixed, one entry {to, at}: "to" is that part's name and "at" says \
 where on that part, front to back, the cord is fixed, as the viewer of THIS picture sees it: \
@@ -276,6 +283,9 @@ def validate(raw: Any, parts: list[dict], *, has_side: bool, side_parts: list[di
         got[name] = {"name": name, "z": round(_clamp(z, Z_MIN, Z_MAX), 3),
                      "depth": round(_clamp(depth, DEPTH_MIN, DEPTH_MAX), 3),
                      "form": form, "attached_to": attached, "source": "gemini"}
+        tissue = e.get("tissue").strip().lower() if isinstance(e.get("tissue"), str) else ""
+        if tissue in TISSUES:
+            got[name]["tissue"] = tissue   # only a colour class; an unknown word is dropped (D-018)
         # Only a cord is run from one anchor to another; on any other form an anchor means nothing (D-018)
         anchors = _anchors(e.get("anchors"), name, resolve) if form == "cord" else []
         if anchors:

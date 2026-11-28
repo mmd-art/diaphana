@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import type { Part } from "../api/types";
+import type { Layout, Part } from "../api/types";
 
 export interface MeshEntry {
   mesh: THREE.Mesh;
@@ -10,7 +10,7 @@ export interface MeshEntry {
   base: THREE.Material[];
   hover: THREE.Material[];
   focus: THREE.Material[];
-  // One flat colour per part, for telling parts apart when the drawing paints them alike.
+  // One flat colour per part, set from its tissue by the scene when tissue colours are on.
   tint: { base: THREE.Material; hover: THREE.Material; focus: THREE.Material } | null;
 }
 
@@ -38,15 +38,42 @@ function withEmissive(m: THREE.Material, intensity: number): THREE.Material {
   return c;
 }
 
-// Twenty colours that stay apart from each other; a drawing with more parts starts over.
-const DISTINCT = [
-  "#4e79a7", "#f28e2b", "#e15759", "#76b7b2", "#59a14f", "#edc948", "#b07aa1", "#ff9da7", "#9c755f", "#86bcb6",
-  "#a0cbe8", "#ffbe7d", "#b6992d", "#8cd17d", "#d37295", "#499894", "#d4a6c8", "#f1ce63", "#d7b5a6", "#79706e",
-];
+// The colours anatomy books use by convention, so a part reads as what it is made of: an
+// illustration convention, not a measurement. Which tissue a part is comes from the layout (D-018).
+const TISSUE: Record<string, string> = {
+  bone: "#e9dab4",
+  cartilage: "#9ccfe4",
+  ligament: "#c9a45c",
+  tendon: "#d8c79a",
+  muscle: "#b5483d",
+  skin: "#e8b596",
+  fat: "#f0d46f",
+  artery: "#cf3030",
+  vein: "#3868ba",
+  nerve: "#e6cc2e",
+  membrane: "#c7a2c2",
+  fluid: "#cdeaf4",
+  organ: "#c78282",
+  other: "#b5b5b5",
+};
+// Neighbours of one tissue (two bones, two menisci) still need an edge between them, so each
+// further part of a tissue is a little darker or lighter than the last.
+const SHADES = [0, -0.07, 0.05, -0.12, 0.09];
 
-// Keyed by position in the manifest, so a rebuild at another thickness keeps every part's colour.
-export function distinctColors(manifest: Part[]): Map<string, string> {
-  return new Map(manifest.map((p, i) => [p.name, DISTINCT[i % DISTINCT.length]]));
+// Only parts whose tissue is known get a colour; null when none is, so the drawing's colours stay.
+export function tissueColors(manifest: Part[], layout: Layout | null): Map<string, string> | null {
+  const tissue = new Map<string, string>();
+  for (const p of layout?.parts ?? []) if (p && typeof p.tissue === "string" && p.tissue in TISSUE) tissue.set(p.name, p.tissue);
+  const out = new Map<string, string>();
+  const seen = new Map<string, number>();
+  for (const p of manifest) {
+    const t = tissue.get(p.name);
+    if (!t) continue;
+    const k = seen.get(t) ?? 0;
+    seen.set(t, k + 1);
+    out.set(p.name, "#" + new THREE.Color(TISSUE[t]).offsetHSL(0, 0, SHADES[k % SHADES.length]).getHexString());
+  }
+  return out.size ? out : null;
 }
 
 function tintOf(color: string, intensity: number): THREE.Material {
@@ -59,7 +86,7 @@ function tintOf(color: string, intensity: number): THREE.Material {
 }
 
 export async function loadModel(url: string, manifest: Part[]): Promise<LoadedModel> {
-  const tints = distinctColors(manifest);
+
   const gltf = await loader.loadAsync(url);
   const scene = gltf.scene;
   // GLTFLoader sanitises node names; compare in the same form.
@@ -82,9 +109,8 @@ export async function loadModel(url: string, manifest: Part[]): Promise<LoadedMo
     // Multi-primitive nodes load as a group of unnamed child meshes.
     for (let cur: THREE.Object3D | null = mesh; cur && !part; cur = cur.parent) part = byName.get(cur.name) ?? null;
     const originals = asArray(mesh.material);
-    const colour = part ? tints.get(part) : undefined;
     entries.push({
-      tint: colour ? { base: tintOf(colour, 0), hover: tintOf(colour, 0.12), focus: tintOf(colour, 0.3) } : null,
+      tint: part ? { base: tintOf("#b5b5b5", 0), hover: tintOf("#b5b5b5", 0.12), focus: tintOf("#b5b5b5", 0.3) } : null,
       mesh,
       part,
       original: mesh.material,
