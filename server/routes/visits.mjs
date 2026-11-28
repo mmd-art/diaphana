@@ -3,9 +3,13 @@
 import { randomBytes } from "node:crypto";
 import { send, readJson } from "../lib/http.mjs";
 
-const VONAGE_URL = "https://api.nexmo.com/v2/verify";
+const vonageUrl = () => `${process.env.VONAGE_BASE_URL || "https://api.nexmo.com"}/v2/verify`;
 const vonageAuth = () => (process.env.VONAGE_API_KEY && process.env.VONAGE_API_SECRET)
   ? "Basic " + Buffer.from(`${process.env.VONAGE_API_KEY}:${process.env.VONAGE_API_SECRET}`).toString("base64") : "";
+const vonage = (method, requestId, body) => fetch(`${vonageUrl()}/${encodeURIComponent(requestId)}`, {
+  method, headers: { Authorization: vonageAuth(), "Content-Type": "application/json" },
+  body: body && JSON.stringify(body), signal: AbortSignal.timeout(20_000),
+});
 const visits = new Map();
 const MAX_VISITS = 500, MAX_CODE_TRIES = 5, RESEND_WAIT_MS = 30_000;
 
@@ -34,14 +38,17 @@ async function verifyStart(req, res) {
   const entry = visits.get(String(body.visitId || ""));
   if (!entry) return send(res, 404, { error: { code: "no_visit", message: "This visit does not exist." } });
   if (Date.now() - entry.sentAt < RESEND_WAIT_MS) return send(res, 429, { error: { code: "too_soon", message: "A code was just sent. Wait half a minute before sending another." } });
+  // Vonage refuses a second code to the same number while one is open, so a resend cancels the old one first.
+  if (entry.requestId) await vonage("DELETE", entry.requestId).catch(() => {});
   try {
-    const r = await fetch(VONAGE_URL, {
+    const r = await fetch(vonageUrl(), {
       method: "POST",
       headers: { Authorization: vonageAuth(), "Content-Type": "application/json" },
       body: JSON.stringify({ brand: "Body Explained", code_length: 6, locale: "en-gb", workflow: [{ channel: "sms", to: entry.phone }] }),
       signal: AbortSignal.timeout(20_000),
     });
     const json = await r.json().catch(() => ({}));
+    if (r.status === 409) return send(res, 409, { error: { code: "code_open", message: "A code for this number is still open. Wait a minute, then send a new one." } });
     if (!r.ok || !json.request_id) return send(res, 502, { error: { code: "vonage_error", message: json.detail || json.title || "The code could not be sent." } });
     entry.requestId = json.request_id; entry.sentAt = Date.now(); entry.tries = 0;
     send(res, 200, { sent: true });
@@ -61,14 +68,15 @@ async function verifyCheck(req, res) {
   if (entry.tries >= MAX_CODE_TRIES) return send(res, 429, { ok: false, error: { code: "too_many_tries", message: "Too many wrong codes. Send a new one." } });
   entry.tries += 1;
   try {
-    const r = await fetch(`${VONAGE_URL}/${encodeURIComponent(entry.requestId)}`, {
-      method: "POST",
-      headers: { Authorization: vonageAuth(), "Content-Type": "application/json" },
-      body: JSON.stringify({ code }),
-      signal: AbortSignal.timeout(20_000),
-    });
+    const r = await vonage("POST", entry.requestId, { code });
     if (r.ok) { entry.verified = true; return send(res, 200, { ok: true, visit: entry.visit }); }
-    send(res, 200, { ok: false });
+    if (r.status === 400) return send(res, 200, { ok: false });
+    // 404, 409 and 410: the code timed out, was used, or had too many wrong tries; only a new code helps.
+    if ([404, 409, 410].includes(r.status)) {
+      entry.requestId = ""; entry.sentAt = 0;
+      return send(res, 410, { ok: false, error: { code: "expired", message: "This code has expired. Ask your doctor to send a new one." } });
+    }
+    send(res, 502, { ok: false, error: { code: "vonage_error", message: "The code could not be checked." } });
   } catch { send(res, 504, { ok: false, error: { code: "timeout", message: "The code could not be checked." } }); }
 }
 
