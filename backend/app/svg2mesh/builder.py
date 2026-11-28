@@ -35,6 +35,12 @@ SPREAD = 0.45           # touching parts' planes stay within this × the sum of 
 DEPTH_LIMITS = (0.2, 2.5)
 FORMS = ("solid", "sheet", "cord")
 MAX_LAYOUT_PARTS = 400
+# Tuning constants for telling a drawn pointer from a body part, set on the one live case and
+# checked to leave every fixture and sample drawing unchanged (D-017).
+POINTER_SHARE = 0.05    # at most this share of its part's area
+POINTER_COLOUR = 0.5    # at least this far from the part's main colour, RGB distance on 0..1
+POINTER_CROSS = 0.1     # it "crosses" another part when this share of its outline runs along that part
+POINTER_NEAR = 0.02     # outlines within this × the shape's own size count as running along each other
 ANCHOR_AT = ("front", "centre", "back")
 MAX_ANCHORS = 8         # a cord joins two parts; more than a handful is not an attachment list
 # A measured half-extent outside this range (scene is 2.0 wide) is a failed registration, not a
@@ -512,13 +518,59 @@ class InflationBuilder:
         return export.build_glb(out), export.manifest(out)
 
     @staticmethod
-    def _pieces(parts, norm_geom) -> list[_Piece]:
+    def _pointers(parts) -> set[int]:
+        """Regions that are a pointer drawn over the picture, not a piece of the body.
+
+        Asked to show an injury, F13 can draw a coloured arrow at it and file the arrow under
+        whichever part it starts on (live, 2026-11-28: a red arrow to a torn ligament, filed
+        under "skin"). Built in 3D it is a slab of that part lying across the others. It is told
+        apart by all of: a colour far from its part's own, a sliver of the part's area, an outline
+        that mostly does not run along the rest of its part, and one that runs along at least
+        two other parts (D-017)."""
+        out: set[int] = set()
+        for p in parts:
+            if len(p.regions) < 2:
+                continue
+            try:
+                area: dict[str, float] = {}
+                for r in p.regions:
+                    area[r.fill] = area.get(r.fill, 0.0) + r.geom.area
+                total = sum(area.values())
+                own = np.array(export.hex_to_rgb(max(area, key=area.get)))
+                for r in p.regions:
+                    if r.geom.area <= 0 or r.geom.area > POINTER_SHARE * total:
+                        continue
+                    if np.linalg.norm(np.array(export.hex_to_rgb(r.fill)) - own) < POINTER_COLOUR:
+                        continue
+                    # Regions arrive already cut to what is visible, so "over" another shape
+                    # shows as a shared edge, not an overlap.
+                    edge = r.geom.boundary
+                    near = POINTER_NEAR * float(np.hypot(*np.subtract(edge.bounds[2:], edge.bounds[:2])))
+
+                    def along(geoms) -> float:
+                        return edge.intersection(unary_union(geoms).buffer(near)).length / edge.length
+
+                    if along([q.geom for q in p.regions if q is not r]) > 0.5:
+                        continue
+                    crossed = sum(along([q.geom for q in other.regions]) > POINTER_CROSS
+                                  for other in parts if other is not p and other.regions)
+                    if crossed >= 2:
+                        out.add(id(r))
+            except Exception:
+                continue   # a shape we cannot test is built as before
+        return out
+
+    @classmethod
+    def _pieces(cls, parts, norm_geom) -> list[_Piece]:
         pieces = []
+        pointers = cls._pointers(parts)
         for p in parts:
             if not p.regions:
                 continue
             members = []
             for r in p.regions:
+                if id(r) in pointers:
+                    continue
                 try:
                     members.append((r.index, norm_geom(r.geom), r.fill))
                 except Exception:

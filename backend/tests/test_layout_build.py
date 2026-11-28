@@ -257,3 +257,25 @@ def test_unusable_depth_span_is_ignored(span):
     plain, _ = InflationBuilder().build(svg, layout=_layout(rows))
     got, _ = InflationBuilder().build(svg, layout={**_layout(rows), "depth_span": span})
     assert got == plain
+
+
+# -- pointers drawn over the picture (D-017) ------------------------------------------
+
+def test_drawn_pointer_is_left_out_of_the_model():
+    # A live F13 drawing of a torn ligament: a red arrow, filed under "skin", points at the tear.
+    svg = _svg("f13_knee_torn_acl.svg")
+    b = InflationBuilder()
+    parts, _, norm_geom, _ = b._setup(svg)
+    pointers = b._pointers(parts)
+    fills = [r.fill for p in parts for r in p.regions if id(r) in pointers]
+    assert fills == ["#db5236"]
+    assert all(m[2] != "#db5236" for pc in b._pieces(parts, norm_geom) for m in pc.members)
+    glb, manifest = b.build(svg)
+    assert "skin" in _by_name(manifest) and _node_names(glb) == [m["name"] for m in manifest]
+
+
+@pytest.mark.parametrize("name", ["knee.svg", "heart_cut.svg", "f13_heart_drawing.svg", "f13_heart_diagram.svg",
+                                  "f13_knee_drawing.svg", "f13_knee_front_view.svg", "f13_knee_side_view.svg"])
+def test_no_body_part_is_taken_for_a_pointer(name):
+    parts = InflationBuilder()._setup(_svg(name))[0]
+    assert not InflationBuilder._pointers(parts)
