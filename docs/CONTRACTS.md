@@ -76,6 +76,16 @@ highlight(meshIds: string[]): void      // isolate and colour red
 
 The visit is never returned before the code is checked.
 
+For the stage handover, include `"requirePin": true` in `POST /api/visits`. The response is
+`{ "visitId": "", "accessPin": "012345" }`. Show the access PIN to the doctor for in-person handover.
+The patient enters that PIN in `POST /api/verify/start` as `{ "visitId": "", "accessPin": "012345" }`.
+A wrong PIN returns 403 and sends no SMS. Five incorrect PINs lock the link and require a fresh handover.
+A correct PIN starts Vonage Verify and issues an HTTP-only cookie for that browser.
+
+Use the existing `POST /api/verify/check` shape from the same browser with the six-digit SMS code.
+On success the server replaces the pending cookie with a visit session valid for an hour.
+Use same-origin requests so the browser sends the cookie when reading the saved visit or logging patient events.
+
 ## What the patient explored (ClickHouse)
 
 `POST /api/events` with `{ "visitId": "", "type": "tap", "detail": "left-atrium" }`.

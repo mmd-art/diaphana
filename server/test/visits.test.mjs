@@ -1,7 +1,7 @@
 import { test, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { routes } from "../routes/visits.mjs";
+import { isUnlocked, routes } from "../routes/visits.mjs";
 
 // A local stand-in for Vonage Verify v2 that only knows code 123456.
 // Like Vonage, it refuses a second open request to the same number (409).
@@ -55,10 +55,12 @@ after(() => { fake.close(); app.close(); });
 
 beforeEach(() => { fakeVonage.maxTries = 100; fakeVonage.failDelete = false; fakeVonage.settleMs = 0; });
 
-const api = async (path, body) => {
-  const res = await fetch(`http://localhost:${app.address().port}${path}`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+const request = (path, body, cookie) =>
+  fetch(`http://localhost:${app.address().port}${path}`, {
+    method: "POST", headers: { "Content-Type": "application/json", ...(cookie && { Cookie: cookie }) }, body: JSON.stringify(body),
   });
+const api = async (path, body, cookie) => {
+  const res = await request(path, body, cookie);
   return { status: res.status, body: await res.json() };
 };
 
@@ -66,6 +68,13 @@ const api = async (path, body) => {
 let phone = 1512345000;
 const newVisit = async () =>
   (await api("/api/visits", { patientName: "Sample Patient", phone: `+49 ${phone++}`, diagnosis: "sample", level: "adult", marked: ["left-atrium"] })).body.visitId;
+const newProtectedVisit = async () =>
+  (await api("/api/visits", { patientName: "Sample Patient", phone: `+49 ${phone++}`, diagnosis: "sample", requirePin: true })).body;
+const withCookie = async (path, body, cookie) => {
+  const res = await request(path, body, cookie);
+  const setCookie = res.headers.get("set-cookie");
+  return { status: res.status, body: await res.json(), setCookie, cookie: setCookie?.split(";")[0] };
+};
 const lastRequestId = () => [...requests.keys()].pop();
 // Runs a test on a fake clock, so it can skip the 30 s resend wait and the 10 s settle window.
 const onFakeClock = (fn) => async () => {
@@ -201,3 +210,38 @@ test("unknown visits and malformed codes never reach Vonage", async () => {
 test("a phone number without a country code is refused", async () => {
   assert.equal((await api("/api/visits", { phone: "12" })).status, 400);
 });
+
+test("a protected visit sends no SMS without the doctor's PIN", async () => {
+  const { visitId, accessPin } = await newProtectedVisit();
+  assert.match(accessPin, /^\d{6}$/);
+  const sent = calls.length;
+  const wrongPin = accessPin === "000000" ? "000001" : "000000";
+  for (let i = 0; i < 5; i++) {
+    assert.equal((await api("/api/verify/start", { visitId, accessPin: wrongPin })).body.error.code, "wrong_pin");
+  }
+  assert.equal((await api("/api/verify/start", { visitId, accessPin })).body.error.code, "pin_locked");
+  assert.equal(calls.length, sent);
+});
+
+test("the PIN and SMS must pass in one browser, and only its rotated session opens the visit", onFakeClock(async () => {
+  const { visitId, accessPin } = await newProtectedVisit();
+  const started = await withCookie("/api/verify/start", { visitId, accessPin });
+  assert.equal(started.status, 200);
+  assert.match(started.setCookie, /HttpOnly; SameSite=Strict/);
+  const check = { visitId, code: "123456" };
+  const before = calls.length;
+  assert.equal((await api("/api/verify/check", check)).body.error.code, "pin_required");
+  assert.equal(calls.length, before);
+  assert.equal(isUnlocked(visitId, { headers: { cookie: started.cookie } }), false);
+  assert.deepEqual((await api("/api/verify/check", { visitId, code: "000000" }, started.cookie)).body, { ok: false });
+  const verified = await withCookie("/api/verify/check", check, started.cookie);
+  assert.equal(verified.body.ok, true);
+  assert.equal(verified.body.visit.phone, undefined);
+  assert.notEqual(verified.cookie, started.cookie);
+  assert.equal(isUnlocked(visitId), false);
+  assert.equal(isUnlocked(visitId, { headers: { cookie: started.cookie } }), false);
+  assert.equal(isUnlocked(visitId, { headers: { cookie: verified.cookie } }), true);
+  assert.equal((await api("/api/verify/check", check, started.cookie)).body.ok, false);
+  wait(3_600_000);
+  assert.equal(isUnlocked(visitId, { headers: { cookie: verified.cookie } }), false);
+}));

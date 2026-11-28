@@ -103,7 +103,7 @@ async function postEvent(req, res) {
   const visitId = String(body.visitId || "");
   if (!VISIT_ID.test(visitId)) return send(res, 400, { error: { code: "bad_visit", message: "visitId is missing or malformed." } });
   if (!TYPES.has(body.type)) return send(res, 400, { error: { code: "bad_type", message: `type is one of ${[...TYPES].join(", ")}.` } });
-  if (visitId !== SAMPLE_VISIT && !isUnlocked(visitId)) return send(res, 403, { error: { code: "locked", message: "Open the visit with the code from the text message first." } });
+  if (visitId !== SAMPLE_VISIT && !isUnlocked(visitId, req)) return send(res, 403, { error: { code: "locked", message: "Open the visit with the code from the text message first." } });
   write("visit_events", { visit_id: visitId, at: now(), type: body.type, detail: String(body.detail ?? "").slice(0, 200) });
   send(res, 202, { ok: true });
 }
