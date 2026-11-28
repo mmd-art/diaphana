@@ -293,9 +293,11 @@ class InflationBuilder:
         visible from the front (D-016)."""
         pieces = self._mesh_pieces(self._pieces(parts, norm_geom), thickness)
         peak = self._peaks(pieces)
-        cap = PEAK_CAP * thickness
-        # With a side view the subject's real depth is known, so estimated parts are placed on
-        # the measured scale instead of the relief's (D-017).
+        # With a side view the subject's real depth is known, so estimated parts are placed and
+        # sized on the measured scale instead of the relief's: a part the side view could not
+        # measure may be as deep as it is wide, up to the subject's own half-depth, or it would
+        # sit as a thin plate between measured neighbours (D-017).
+        cap = (span if span is not None else PEAK_CAP) * thickness
         unit = (span if span is not None else DEPTH_RANGE) * thickness
         anchored = any(pl.anchors for pl in plan.values())
         solids: list = []
