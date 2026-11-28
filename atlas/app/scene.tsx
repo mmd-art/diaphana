@@ -10,6 +10,7 @@ import {attachMovement,sharedMovement} from "./visitMovement";
 import {MODES,MODE_LABEL,type KneeMode} from "../../web/src/body3d/kneeDrag/drag";
 import {PointerTap} from './pointer-tap';
 import {SYSTEMS,type Atlas,type BodyLabel,type CaseMark,type SceneState} from './anatomy';
+import {BODY_REGIONS,bodyCase} from './bodyCase';
 interface Props {atlas:Atlas;state:SceneState;onSelect:(id:string,region:string|null)=>void;onProgress:(n:number)=>void;onError:(s:string)=>void}
 export default function AnatomyScene({atlas,state,onSelect,onProgress,onError}:Props){
  const shared=useMemo(()=>sharedMovement(new URL(location.href)),[]);
@@ -85,8 +86,33 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError}:P
    return packs.get(name)!;
   };
   const markColors={damaged:new T.Color('#ff4d52'),noted:new T.Color('#f5a623'),suggested:new T.Color('#7395b0')},black=new T.Color(0);
+  let bodyManifest:{id:string;sourceId:string}[]|null=null,manifestAsked=false;
+  const showBodyCase=(c:NonNullable<SceneState['case']>,key:string)=>{
+   const found=bodyCase(c.region,c.marks,bodyManifest!,atlas.parts)!;
+   caseMarks=new Map(found.items.filter(x=>x.kind).map(x=>[x.id,x.kind as CaseMark['kind']]));
+   caseRoot.children.forEach(o=>{if(o.userData.bodyCase)((o as T.Mesh).material as T.Material).dispose();});
+   caseRoot.clear();caseRoot.position.set(0,0,0);caseRoot.scale.set(1,1,1);caseMeshes=[];
+   const bone=new T.Color(SYSTEMS.find(s=>s.id==='skeletal')!.color);
+   for(const x of found.items){
+    const m=new T.MeshStandardMaterial({color:bone,metalness:.08,roughness:.53,side:T.DoubleSide,transparent:true});
+    m.userData.base=1;m.userData.color=bone.clone();if(x.kind)m.color.copy(markColors[x.kind as CaseMark['kind']]);
+    m.userData.target=x.kind==='suggested'?.42:x.kind?1:.9;m.depthWrite=m.userData.target>=.99;
+    const mesh=new T.Mesh(pickers[x.index]!.geometry,m);mesh.name=x.id;mesh.userData.bodyCase=true;caseRoot.add(mesh);caseMeshes.push(mesh);
+   }
+   hiddenParts=new Set(found.items.map(x=>x.index));lastState=null;caseRegion=c.region;caseTarget=1;dirty=true;caseKey=key;
+   if(!found.box){flyTo(null);return;}
+   const box=new T.Box3(new T.Vector3().fromArray(found.box[0]),new T.Vector3().fromArray(found.box[1])),focus=box.getCenter(new T.Vector3()),radius=Math.max(.05,box.getSize(new T.Vector3()).length()/2);
+   // From behind and the side: the discs sit between the vertebral bodies and the back of the spine
+   flyTo({target:focus,pos:focus.clone().add(new T.Vector3(.8,.1,-.6).normalize().multiplyScalar(radius*3.2))});
+  };
   const applyCase=(c:SceneState['case'])=>{
-   const key=c?JSON.stringify(c):'';if(key===caseKey||(c&&!regions))return;caseKey=key;
+   const key=c?JSON.stringify(c):'';if(key===caseKey||(c&&!regions))return;
+   if(c&&!regions?.[c.region]&&Object.hasOwn(BODY_REGIONS,c.region)){
+    if(!manifestAsked){manifestAsked=true;fetch('/anatomy/body.manifest.json',{signal:abort.signal}).then(r=>r.ok?r.json():null).then((j:unknown)=>{if(Array.isArray(j)&&j.every(p=>typeof p?.id==='string'&&typeof p?.sourceId==='string')){bodyManifest=j;lastState=null;}}).catch(()=>{});}
+    if(bodyManifest&&ready)showBodyCase(c,key);
+    return;
+   }
+   caseKey=key;
    caseRegion=null;
    if(!c||!regions?.[c.region]){caseTarget=0;hiddenParts=new Set();lastState=null;flyTo(null);return;}
    const r=regions[c.region];caseMarks=new Map(c.marks.map(m=>[m.id,m.kind]));
