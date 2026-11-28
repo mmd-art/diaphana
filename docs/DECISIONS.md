@@ -45,3 +45,7 @@ Source: user, 2026-11-28 · Decided: 2026-11-28 · Look: frontend_references/ (e
 ## D-010 — Live mode runs on the transcript: doctor speaks → live transcript → LLM writes the F13 prompt → F13 SVG → 3D view built from the SVG parts
 Rationale: "transcripts to svg (generated prompt for f13 from the live transcript) > then create 3d" (user, 2026-11-28)
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Supersedes: the typed diagnosis form as the main input (the form stays as fallback)
+
+## D-011 — Vonage Verify v2 texts the patient a 6-digit code before the visit opens; the routes live in server/verify.mjs inside the no-dependency server
+Rationale: the code screen in the prototype has six boxes, so `code_length` is 6; server/server.mjs already set the no-dependency pattern, so no Express
+Source: user (Amina), 2026-11-28 · Decided: 2026-11-28

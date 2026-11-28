@@ -23,6 +23,9 @@ Vendor facts. VERIFIED has a source link; ASSERTED does not yet.
 | F13 | Espresso options: `labels` and `language` (55 codes) for drawings, `photo` for drawings and diagrams | VERIFIED | Espresso guide, "Request" |
 | human-atlas | Bones and the heart are there in detail; there are no cruciate ligaments and no menisci (searched the names in `atlas.json`) | VERIFIED | `public/models/atlas.json` in human-atlas |
 | Aikido | Free plan: 2 users, 10 repos, 10 AutoFixes/month; PR Security Review from Basic plan up | VERIFIED | https://www.aikido.dev/pricing |
+| Vonage | Verify v2: `POST /v2/verify` with Basic auth (key:secret) returns 202 and a `request_id`; `POST /v2/verify/{id}` with the code returns 200 `completed` | VERIFIED | https://developer.vonage.com/en/api/verify.v2 |
+| Vonage | `code_length` 4 to 10, default 4; SMS `to` is E.164 without the plus | VERIFIED | https://developer.vonage.com/en/api/verify.v2 |
+| Vonage | 3 wrong codes end the request; a second open request to the same number is refused, so cancel before resend | ASSERTED | Vonage SDK snippets |
 | human-atlas | 2,234 meshes, 15 systems, 3,432 named concepts; code MIT | VERIFIED | https://github.com/ashemag/human-atlas |
 | BodyParts3D | Anatomy data CC BY 4.0, attribution required | VERIFIED | https://github.com/ashemag/human-atlas |
 
