@@ -5,6 +5,7 @@
 // scripts already have. Pure, so it can be tested.
 import { CALIBRATION, respond, type KneeMode, type Pose } from "../body3d/kneeDrag/drag";
 import type { MotionName } from "../body3d/motions";
+import type { ViewAngle } from "../body3d/cameraView";
 import { parsePlayed, type Choice, type Step } from "./treatment";
 
 export const ACL = "anterior_cruciate_ligament";
@@ -155,4 +156,30 @@ export function scrubPose(mode: KneeMode, t: number): Pose {
   const c = CALIBRATION.clamps, at = Math.min(1, Math.max(0, t));
   const pull = Math.max(0, (at - 0.15) / 0.85);
   return respond(mode, { forward: pull * c.forward * 1.3, bend: Math.min(1, at / 0.25) * c.bend * 0.3 });
+}
+
+/** What stands in front of a structure from the side it is explained from, and lifts off while it is (captain, 2026-11-28). */
+const BLOCKERS: Readonly<Record<string, readonly string[]>> = {
+  anterior_cruciate_ligament: ["patella"],
+  posterior_cruciate_ligament: ["patella"],
+  medial_meniscus: ["patella"],
+  lateral_meniscus: ["patella"],
+};
+
+/** The structures to lift away so the ones talked about can be seen; never one of those itself. */
+export function liftedFor(ids: readonly (string | null | undefined)[]): string[] {
+  const about = new Set(ids.filter((id): id is string => !!id));
+  return [...new Set([...about].flatMap((id) => BLOCKERS[id] ?? []))].filter((id) => !about.has(id));
+}
+
+/**
+ * The side a step is best seen from: the graft from the outside, where it runs across the joint; the
+ * tunnels, the fixing and a structure pointed at from the front, with what blocks it lifted away. A step
+ * that moves the knee frames itself.
+ */
+export function angleFor(step: Step | undefined): ViewAngle | undefined {
+  if (!step) return undefined;
+  if (step.actions.some((a) => a.do === "add_tube")) return "outer";
+  if (step.actions.some((a) => a.do === "add_pin" || a.do === "focus")) return "front";
+  return undefined;
 }

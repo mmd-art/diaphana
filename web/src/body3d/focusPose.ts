@@ -15,6 +15,8 @@ export interface FocusInput {
   tan: number;
   aspect: number;
   free: number;
+  /** The share of the view's height and of its free width the structures may take, when they are to fill the picture (the take-home's knee). */
+  fill?: { tall: number; wide: number };
 }
 
 /** The structures take about this share of the view's height and of its free width: what lies round them stays in the picture. */
@@ -34,7 +36,8 @@ export function focusPose(v: FocusInput): { at: number[]; look: number[] } {
   const lo = v.box.slice(0, 3), hi = v.box.slice(3, 6);
   const look = lo.map((x, k) => (x + hi[k]) / 2);
   const size = Math.max(0.02, Math.hypot(...hi.map((x, k) => x - lo[k])));
-  const fit = Math.max(size / TALL / (2 * v.tan), size / WIDE / (2 * v.tan * v.aspect * v.free));
+  const tall = v.fill?.tall ?? TALL, wide = v.fill?.wide ?? WIDE;
+  const fit = Math.max(size / tall / (2 * v.tan), size / wide / (2 * v.tan * v.aspect * v.free));
   const depth = Math.min(v.farthest, Math.max(fit, v.farthest * NEAREST));
   let dir = [...v.from];
   if (v.region) {

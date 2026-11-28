@@ -971,7 +971,7 @@ export class StageScene {
    * and from their own side of the open region when they lie off its middle (focusPose.ts). An empty list
    * goes back to the framing of the open region. For an answer that names structures.
    */
-  focusOn(picked: readonly Picked[], seconds = FLIGHT_SECONDS): void {
+  focusOn(picked: readonly Picked[], seconds = FLIGHT_SECONDS, fill?: { tall: number; wide: number }): void {
     // Pulled apart, the sheet is the picture; the camera does not go looking for pieces of it.
     if (this.apartGoal > 0 || this.apart > 0) return;
     this.roots.knee?.updateMatrixWorld(true);
@@ -989,7 +989,7 @@ export class StageScene {
     const off = whole ? whole.at.clone().sub(whole.look) : this.camera.position.clone().sub(this.controls.target);
     const pose = focusPose({
       box: [...box.min.toArray(), ...box.max.toArray()], region, from: off.clone().normalize().toArray(), farthest: off.length(),
-      tan: Math.tan((FOV * Math.PI) / 360), aspect: this.camera.aspect, free: this.free,
+      tan: Math.tan((FOV * Math.PI) / 360), aspect: this.camera.aspect, free: this.free, fill,
     });
     // The picture is now the caller's: a panel changing its width must not pull the camera back to the region.
     this.framed = false;
@@ -1454,7 +1454,7 @@ export class StageScene {
       // The particles are the opening only: once the body is solid nothing sparkles on it or around it.
       u.uDrift.value = this.reduced ? 0 : 1;
       u.uOpacity.value = l.opacity * (l.dust ? 1 : this.opacity * (1 - this.solid));
-      l.points.visible = l.dust || this.solid < 1;
+      l.points.visible = l.dust || (!this.fracture && this.solid < 1);
     }
     const pulse = 0.5 + 0.5 * Math.sin((this.time * 2 * Math.PI) / 1.6);
     // An even fade over FADE seconds, whatever the distance: toggles, marks and the x-ray all cross-fade.

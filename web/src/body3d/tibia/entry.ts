@@ -50,13 +50,13 @@ export function fractureBoard(treatment: boolean): Explainer {
 export function readReplay(search: URLSearchParams) {
   if (search.get("demo") !== "tibial-shaft") return null;
   const index = STEPS.findIndex(s => s.id === search.get("replay"));
-  return { index, flat: search.get("view") === "2d" };
+  return { index, generic: search.get("illustration") === "1" };
 }
-export function replayUrl(at: number, flat: boolean) {
+export function replayUrl(at: number, sample: boolean) {
   const u = new URL(window.location.href);
   u.search = ""; u.hash = "";
   u.searchParams.set("demo", "tibial-shaft");
   u.searchParams.set("replay", STEPS[at].id);
-  u.searchParams.set("view", flat ? "2d" : "3d");
+  if (!sample) u.searchParams.set("illustration", "1");
   return u.href;
 }

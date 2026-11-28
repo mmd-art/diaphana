@@ -37,7 +37,9 @@ function crossSection(faces: Vector3[][], y: number): Section {
   const ring = [...points.values()];
   if (ring.length < 3) throw new Error('The tibial shaft could not be read from the atlas.');
   const left = Math.min(...ring.map(p=>p.x)), right = Math.max(...ring.map(p=>p.x));
-  const center = ring.reduce((sum,p)=>sum.add(p),new Vector3()).divideScalar(ring.length);
+  // Tessellation is denser on one cortex. Its vertex average would make a straight implant waver.
+  const depths = ring.map(p => p.z);
+  const center = new Vector3((left+right)/2, y, (Math.min(...depths)+Math.max(...depths))/2);
   ring.sort((a,b)=>Math.atan2(a.z-center.z,a.x-center.x)-Math.atan2(b.z-center.z,b.x-center.x));
   return { y,left,right,center,ring };
 }
@@ -48,18 +50,27 @@ export function planTibia(part: Part, buffer: ArrayBuffer): TibiaModel {
   const section = (u: number) => crossSection(surface,bottom+u*length);
   const sections = Array.from({length:101}, (_,i)=>section(.001+.998*i/100));
   const cut = sections[50];
-  const nail = Array.from({length:25}, (_,i)=>section(.955-.88*i/24).center);
+  // A few shaft landmarks describe the gentle bend. The nail does not follow bumps on the cortex.
+  const anchors = [.955, .84, .62, .35, .075].map(u => section(u).center);
+  function nailAt(u: number) {
+    const y = bottom + u * length;
+    const index = anchors.findIndex((v, i) => i > 0 && v.y <= y);
+    if (index < 1) return anchors[anchors.length-1].clone();
+    const a = anchors[index-1], b = anchors[index];
+    return a.clone().lerp(b, (a.y-y)/(a.y-b.y));
+  }
+  const nail = Array.from({length:25}, (_,i)=>nailAt(.955-.88*i/24));
   const locks = [.87,.14].map(u=>{
-    const s = section(u);
+    const s = section(u), depth = nailAt(u).z;
     // Intersect the cortex at the nail's depth, so each locking screw crosses the nail.
     const xs: number[] = [];
     s.ring.forEach((a,i)=>{
       const b = s.ring[(i+1)%s.ring.length];
-      if ((a.z < s.center.z) !== (b.z < s.center.z))
-        xs.push(a.x+(b.x-a.x)*(s.center.z-a.z)/(b.z-a.z));
+      if ((a.z < depth) !== (b.z < depth))
+        xs.push(a.x+(b.x-a.x)*(depth-a.z)/(b.z-a.z));
     });
-    const from = new Vector3((xs.length ? Math.min(...xs) : s.left)-length*.006,s.y,s.center.z);
-    const to = new Vector3((xs.length ? Math.max(...xs) : s.right)+length*.004,s.y,s.center.z);
+    const from = new Vector3((xs.length ? Math.min(...xs) : s.left)-length*.006,s.y,depth);
+    const to = new Vector3((xs.length ? Math.max(...xs) : s.right)+length*.004,s.y,depth);
     return {from,to};
   });
   return {part,surface,sections,cut,length,displacement:new Vector3(.041,-.028,.014).multiplyScalar(length),nail,locks};

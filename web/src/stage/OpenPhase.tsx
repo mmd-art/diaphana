@@ -14,7 +14,6 @@ export type OpenPhaseProps = {
   code: string;
   /** The code is the demo's fixed one, not one texted to a phone; the cards say so. */
   sample: boolean;
-  patientUrl?: string;
   patientFirst?: boolean;
   onPrev: () => void;
   /** The right code was entered. */
@@ -27,7 +26,7 @@ const spaced = (code: string) => code.replace(/^(\d{3})(\d+)$/, "$1 $2");
 // The hand-over between the visit and the take-home, on the same stage: first the doctor's side shows the
 // visit's code, then the patient opens the visit with it (the idea of the patient page, web/src/patient/).
 // A wrong code says so quietly and opens nothing.
-export function OpenPhase({ patient, code, sample, patientUrl, patientFirst, onPrev, onOpen }: OpenPhaseProps) {
+export function OpenPhase({ patient, code, sample, patientFirst, onPrev, onOpen }: OpenPhaseProps) {
   const reduce = useReducedMotion() ?? false;
   const [side, setSide] = useState<"doctor" | "patient">(patientFirst ? "patient" : "doctor");
   // The demo's code is already in the box, so a demo is one press; it is still checked like any other.
@@ -58,7 +57,6 @@ export function OpenPhase({ patient, code, sample, patientUrl, patientFirst, onP
               <h2 className={open.title}>Visit code</h2>
               <p className={open.code} aria-label={`Visit code ${code.split("").join(" ")}`}>{spaced(code)}</p>
               <p className={open.text}>Give this code to {patient.name}. It opens the visit to take home: the summary, what you said, and the {patient.region} in 3D.</p>
-              {patientUrl && <div><label>Patient replay link<input className={open.input} aria-label="Patient replay link" readOnly value={patientUrl} onFocus={e => e.target.select()} /></label><a href={patientUrl}>Open patient replay</a></div>}
               <Pill tone="white" className={open.action} onClick={() => setSide("patient")}>Hand over to {patient.name}</Pill>
             </motion.div>
           ) : (

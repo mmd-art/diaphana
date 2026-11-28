@@ -1,5 +1,5 @@
-/* The take-home's deck: a sheet of dotted paper standing in the scene, turned towards the knee,
-   on a pile of sheets; a pen draws on it (frontend_references/02, 05, 21). Colours are mixed from
+/* The take-home's deck: one sheet of dotted paper standing in the scene, turned towards the knee;
+   it is drawn on as by a pen (frontend_references/02, 05, 21). Colours are mixed from
    styles/tokens.css, so the paper and the ink follow the palette. */
 .slot {
   --px: 0; --py: 0; --k: 1;
@@ -22,13 +22,6 @@
   transform: rotateY(calc(-1 * var(--hud-tilt) + var(--px) * 2.5deg)) rotateX(calc(3deg - var(--py) * 2deg)) rotateZ(-.6deg);
   transition: transform .7s var(--ease-enter);
 }
-.pile {
-  position: absolute; inset: 0; border-radius: calc(22px * var(--k));
-  background: color-mix(in srgb, var(--board-paper) 88%, var(--accent-alt));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 14%, transparent), 0 30px 70px rgba(50, 36, 130, .22);
-  transform: translate3d(9px, 11px, -26px) rotateZ(1.3deg);
-}
-.pile + .pile { transform: translate3d(-7px, 20px, -52px) rotateZ(-1.2deg); opacity: .8; }
 .scaler { position: absolute; left: 0; top: 0; width: 760px; height: 540px; transform: scale(var(--k)); transform-origin: 0 0; transform-style: preserve-3d; }
 
 .sheet {
@@ -55,8 +48,12 @@
 .frame { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .tag { position: relative; min-width: 0; padding: 4px 14px 5px; font-size: 20px; line-height: 1.25; color: var(--board-soft); }
-.meta { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; max-width: 340px; padding-top: 4px; font-family: var(--font-mono); font-size: 9.5px; font-weight: var(--weight-medium); line-height: 1.4; letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; text-align: right; color: var(--board-soft); }
+.meta { display: flex; align-items: center; gap: 8px; flex: none; max-width: 340px; padding-top: 4px; font-family: var(--font-mono); font-size: 9.5px; font-weight: var(--weight-medium); line-height: 1.4; letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; text-align: right; color: var(--board-soft); }
 .count { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--board-ink); }
+/* The overview's button: a small quiet grid beside the count */
+.all { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--board-soft); cursor: pointer; transition: background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease); }
+.all:focus-visible { outline: 2px solid var(--board-ink); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .all:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); } }
 .headline { position: relative; align-self: flex-start; max-width: 100%; margin-top: 10px; padding-bottom: 9px; font-size: 46px; font-weight: 400; line-height: 1.05; }
 .underline { position: absolute; left: 0; bottom: 0; width: min(100%, 300px); height: 6px; }
 .underline svg { display: block; width: 100%; height: 100%; overflow: visible; }
@@ -92,12 +89,6 @@
 .kneeLabel { max-width: 100%; min-height: 1.15em; font-size: 20px; line-height: 1.15; color: var(--mark-damaged); text-align: center; text-wrap: balance; }
 
 /* The pen: its tip is the element's own corner, which the clock moves to where the ink is coming out */
-.pen { position: absolute; left: 0; top: 0; z-index: 3; width: 0; height: 0; pointer-events: none; transition: opacity .22s var(--ease), transform 70ms linear; filter: drop-shadow(3px 9px 5px rgba(26, 22, 56, .28)); }
-.pen[data-up] { opacity: 0; }
-.pen svg { position: absolute; left: -2px; top: -44px; overflow: visible; }
-.penBody { fill: var(--accent); stroke: var(--board-ink); stroke-width: 1.3; stroke-linejoin: round; }
-.penTip { fill: var(--board-ink); stroke: var(--board-ink); stroke-width: 1.3; stroke-linejoin: round; transition: fill var(--duration-fast) var(--ease); }
-.pen[data-red="true"] .penTip { fill: var(--mark-damaged); stroke: var(--mark-damaged); }
 
 /* While the answer is on its way: the question, and a pencil going back and forth under one quiet line */
 .tag[data-plain] { box-shadow: inset 0 0 0 1.6px var(--board-soft); border-radius: 3px; }
@@ -117,11 +108,6 @@
 /* The foot of the sheet: the narration on the left, the way through the deck on the right */
 .foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex: none; min-height: 62px; margin-top: 8px; }
 .gap { flex: 1; }
-.said { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; padding: 9px 16px 11px; border-radius: 14px; background: color-mix(in srgb, var(--on-solid) 94%, var(--accent)); box-shadow: 0 8px 22px rgba(26, 22, 56, .22); font-family: var(--font-sans); color: var(--live-ink); }
-.who { font-family: var(--font-mono); font-size: 9.5px; font-weight: var(--weight-medium); letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--accent-alt); }
-.line { font-size: 15px; line-height: 1.35; }
-.line i { font-style: normal; opacity: .38; transition: opacity .18s var(--ease); }
-.line i[data-on], .line[data-done] i { opacity: 1; }
 .nav { display: flex; align-items: center; gap: 8px; flex: none; height: 44px; }
 /* Next's place is kept while it is not there, so the narration beside it does not jump when it comes */
 .nav::after { content: ""; order: 9; }
@@ -148,7 +134,6 @@
   /* Nothing moves: the sheet stands still and the pen (which finishes every piece at once) is not shown */
   .float, .pencil, .waiting i { animation: none; }
   .tilt { transition: none; }
-  .pen { display: none; }
   .pencil { stroke-dashoffset: 0; }
   .waiting i { opacity: 1; }
 }

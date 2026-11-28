@@ -3,8 +3,8 @@
    puts the knee into the middle of what the paper leaves free, by the same widths. */
 /* Doubled on purpose: it has to win over Stage.module.css `.phase` whichever file the bundler emits last. */
 .report.report { grid-template-columns: minmax(0, 1fr); }
-.deck { grid-column: 1 / -1; grid-row: 2 / 4; position: relative; display: grid; grid-template-rows: minmax(0, 1fr) 64px auto; row-gap: var(--space-3); min-height: 0; container-type: size; pointer-events: none; }
-.slot { grid-row: 1; grid-column: 1; justify-self: end; align-self: center; width: min(54cqw, (100cqh - 220px) * 760 / 540); margin-right: 8px; transition: opacity 500ms var(--ease-enter), transform 500ms var(--ease-enter); }
+.deck { grid-column: 1 / -1; grid-row: 2 / 4; position: relative; display: grid; grid-template-rows: minmax(0, 1fr) 64px; row-gap: var(--space-3); min-height: 0; container-type: size; pointer-events: none; }
+.slot { grid-row: 1; grid-column: 1; justify-self: end; align-self: center; width: min(56cqw, (100cqh - 96px) * 760 / 540); margin-right: 20px; transition: opacity 500ms var(--ease-enter), transform 500ms var(--ease-enter); }
 /* The ask box keeps its place at the foot; opened, it grows upwards over the scene */
 .under { position: relative; z-index: 2; grid-row: 2; justify-self: center; display: flex; flex-direction: column; justify-content: flex-end; width: min(600px, 100cqw); height: 64px; pointer-events: auto; transition: opacity 500ms var(--ease-enter), transform 500ms var(--ease-enter); }
 .under > form { flex: none; }
@@ -12,22 +12,10 @@
    steps aside. Half a second, the same curve both ways. */
 .slot[data-away] { opacity: 0; transform: translateX(-38%) scale(.34); }
 .under[data-away] { opacity: 0; transform: translateY(18px); }
-.all { grid-row: 1; grid-column: 1; justify-self: end; align-self: start; z-index: 4; display: inline-flex; align-items: center; gap: 7px; height: 32px; margin-right: 8px; padding: 0 8px 0 12px; border: 0; border-radius: var(--radius-pill); background: var(--glass-fill); box-shadow: var(--button-quiet-shadow), inset 0 0 0 1px var(--glass-edge); font-family: var(--font-sans); font-size: 13px; font-weight: var(--weight-medium); color: var(--ink-80); cursor: pointer; pointer-events: auto; transition: transform var(--duration-fast) var(--ease-enter); }
-.all kbd { padding: 2px 5px; border-radius: 5px; background: color-mix(in srgb, var(--on-solid) 9%, transparent); font-family: var(--font-mono); font-size: 10px; }
-.all:active { transform: scale(var(--press-scale)); }
-.all:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-
-/* The three facts: small boxes in one row under the ask box, a label and one line each */
-.facts { grid-row: 3; justify-self: center; display: flex; gap: var(--space-2); width: min(980px, 100cqw); margin: 0; pointer-events: auto; transition: opacity 500ms var(--ease-enter); }
-.facts[data-away] { opacity: 0; }
-.facts > div { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; padding: 9px 14px 10px; border-radius: var(--radius); background: var(--glass-fill); box-shadow: inset 0 0 0 1px var(--glass-edge), var(--button-quiet-shadow); }
-.facts dt { font-family: var(--font-mono); font-size: 9.5px; font-weight: var(--weight-medium); letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--muted); }
-.facts dd { margin: 0; font-size: 13.5px; line-height: 1.3; color: var(--ink); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
 /* Narrow screens: one column, the deck under the knee */
 @media (max-width: 900px) {
   .deck { display: flex; flex-direction: column; gap: var(--space-4); margin-top: 56vh; container-type: inline-size; }
   .slot, .under { width: 100%; margin: 0; height: auto; }
-  .facts { flex-direction: column; width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .slot, .under { transition: opacity 200ms linear; } .slot[data-away] { transform: none; } }

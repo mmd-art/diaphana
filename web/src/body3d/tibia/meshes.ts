@@ -23,7 +23,7 @@ function fragment(model: TibiaModel, upper: boolean) {
 export function fractureMeshes(model: TibiaModel) {
   const root = new T.Group(), distal = new T.Group(), proximal = new T.Group();
   root.name='tibial-shaft-fracture'; root.add(proximal,distal);
-  const bone = new T.MeshStandardMaterial({color:0xe5d9ba,roughness:.7,side:T.DoubleSide,transparent:true});
+  const bone = new T.MeshStandardMaterial({color:0xdac5a0,roughness:.76,side:T.DoubleSide,transparent:true});
   const wound = new T.MeshStandardMaterial({color:0xb24237,emissive:0x541a13,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
   const metal = new T.MeshStandardMaterial({color:0x7793b3,metalness:.66,roughness:.27,emissive:0x162333,depthTest:false,depthWrite:false,transparent:true});
   const screwMetal = metal.clone(); screwMetal.color.setHex(0x374d65);
@@ -33,8 +33,8 @@ export function fractureMeshes(model: TibiaModel) {
   line.forEach((p,i)=>{for(const v of [model.cut.center,p,line[(i+1)%line.length]])cap.push(v.x,v.y,v.z);});
   const cutFace = new T.BufferGeometry();
   cutFace.setAttribute('position',new T.Float32BufferAttribute(cap,3)); cutFace.computeVertexNormals();
-  const seamMaterial = new T.MeshBasicMaterial({color:0xb24034});
-  const seam = new T.TubeGeometry(new T.CatmullRomCurve3(line,true,'centripetal'),line.length*2,model.length*.0024,6,true);
+  const seamMaterial = new T.MeshBasicMaterial({color:0xa42f2c});
+  const seam = new T.TubeGeometry(new T.CatmullRomCurve3(line,true,'centripetal'),line.length*2,model.length*.0034,6,true);
   for(const [group,isUpper] of [[proximal,true],[distal,false]] as const) {
     group.add(new T.Mesh(fragment(model,isUpper),bone),new T.Mesh(cutFace,wound),new T.Mesh(seam,seamMaterial));
   }

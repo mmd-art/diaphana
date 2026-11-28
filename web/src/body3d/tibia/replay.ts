@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { loadTibia, type TibiaModel } from "./model";
 
 // The 2D drawing and the native scene receive exactly the same playhead.
-export function useTibiaReplay(active: boolean, at: number, replay: number) {
+export function useTibiaReplay(active: boolean, at: number) {
   const [model, setModel] = useState<TibiaModel | null>(null);
   const [error, setError] = useState("");
   const [time, setTime] = useState(at);
   const current = useRef(at);
-  const previous = useRef({ at, replay });
+  const previous = useRef(at);
   useEffect(() => {
     if (!active) return;
     const abort = new AbortController();
@@ -18,9 +18,9 @@ export function useTibiaReplay(active: boolean, at: number, replay: number) {
   }, [active]);
   useEffect(() => {
     if (!active || !model) return;
-    const from = previous.current.replay !== replay || previous.current.at === at
+    const from = previous.current === at
       ? Math.max(0, at - 1) : current.current;
-    previous.current = { at, replay };
+    previous.current = at;
     const start = performance.now();
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let frame = 0;
@@ -32,6 +32,6 @@ export function useTibiaReplay(active: boolean, at: number, replay: number) {
     };
     tick(start);
     return () => cancelAnimationFrame(frame);
-  }, [active, at, replay, model]);
+  }, [active, at, model]);
   return { model, time, error };
 }

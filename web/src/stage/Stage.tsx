@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent, type CSSProperties } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Pill, Glass } from "../kit";
+import { Glass } from "../kit";
 import { ATLAS, KNEE_IDS, SYSTEM_LOOK, partOf, regionFor } from "../body3d/atlas";
 import type { KneeMode } from "../body3d/kneeDrag/drag";
 import { StageBody, type Anchor, type MarkKind, type Part, type Picked, type StageBodyHandle } from "../body3d/StageBody";
@@ -21,10 +21,9 @@ import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_V
 import { StageApiContext, createTapHub, type StageApi } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
-import { ACL, BETWEEN_SECONDS, matchShot, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
+import { ACL, BETWEEN_SECONDS, angleFor, liftedFor, matchShot, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
 import { fractureBoard, namesLeftShaft, readReplay, replayUrl, tibiaFinding, tibiaPatient } from "../body3d/tibia/entry";
 import { useTibiaReplay } from "../body3d/tibia/replay";
-import fractureStyles from "../body3d/tibia/Fracture.module.css";
 import { tibiaDrawing } from "../body3d/tibia/drawing";
 import { STEPS as tibiaSteps } from "../body3d/tibia/script";
 import { entryFor } from "./library";
@@ -46,6 +45,8 @@ const SAMPLE_PACE = 0.55;
 const GLIDE_SECONDS = 1.2;
 /** The take-home shows the knee joint and nothing else (captain, 2026-11-28): its bones, cartilage, menisci and ligaments, by the knee pack's own groups. */
 const JOINT = ATLAS.knee.filter((p) => ["bone", "cartilage", "meniscus", "ligament"].includes(p.group)).map((p) => p.id);
+/** How much of the picture's height and free width the knee takes in the take-home: it is the picture there. */
+const KNEE_FILL = { tall: 0.86, wide: 0.92 };
 /** The deck's own two explanations: the visit, and the treatment. Questions count up from 1. */
 const VISIT_TURN = 0, TREATMENT_TURN = -1;
 /**
@@ -61,8 +62,8 @@ const NARROW = 900;
  * the deck leaves free.
  */
 function reportShift(width: number): number {
-  // The paper's width as EpicReport.module.css sizes it: 54% of the row, or what the height allows.
-  const paper = Math.min(0.54 * (width - 2 * 56), ((Math.max(window.innerHeight, 680) - 170 - 220) * 760) / 540);
+  // The paper's width as EpicReport.module.css sizes it: 56% of the row, or what the height allows.
+  const paper = Math.min(0.56 * (width - 2 * 56), ((Math.max(window.innerHeight, 680) - 170 - 96) * 760) / 540);
   return -(paper + 56) / (2 * width);
 }
 /** The sample visit's sentences as the transcript holds them. */
@@ -76,8 +77,6 @@ export function Stage() {
   const [launch] = useState(() => readReplay(new URLSearchParams(window.location.search)));
   const [state, dispatch] = useReducer(reduce, launch ? { ...INITIAL, phase: launch.index >= 0 ? "open" : "live" } : INITIAL);
   const [shaftNamed, setShaftNamed] = useState(false);
-  const [flat, setFlat] = useState(launch?.flat ?? false);
-  const [replay, setReplay] = useState(0);
   const [handOverStep, setHandOverStep] = useState(Math.max(0, launch?.index ?? 0));
   const fracture = !!launch || shaftNamed;
   const patientCopy = useRef(launch?.index ?? -1);
@@ -106,7 +105,7 @@ export function Stage() {
   // The damaged structure shown as a healthy one looks, instead of as it is: only a box of a board asks for it.
   const [healthy, setHealthy] = useState(false);
   // Where the camera was sent for the slide, and the structures the knee shows alone for it.
-  const [focus, setFocus] = useState<{ parts: Picked[]; key: number; seconds: number; beside?: number } | null>(null);
+  const [focus, setFocus] = useState<{ parts: Picked[]; key: number; seconds: number; beside?: number; fill?: { tall: number; wide: number } } | null>(null);
   const [spot, setSpot] = useState<string[]>([]);
   const [width, setWidth] = useState(() => window.innerWidth);
   // Counts the report's sessions, so an answer that comes back after the patient has left is dropped.
@@ -154,7 +153,7 @@ export function Stage() {
     currentRef.current = id;
     setCurrent(id);
   };
-  const patient = launch ? tibiaPatient : shaftNamed ? { ...SAMPLE_PATIENT, region: "shin", caseLabel: "Left shin" } : SAMPLE_PATIENT;
+  const patient = launch ? (launch.generic ? { ...tibiaPatient, name: "Your visit" } : tibiaPatient) : shaftNamed ? { ...SAMPLE_PATIENT, region: "shin", caseLabel: "Left shin" } : SAMPLE_PATIENT;
   const speech = useSpeech("en-US");
   const level = useMicLevel(speech.listening);
   const { phase } = state;
@@ -363,9 +362,19 @@ export function Stage() {
   const fractureAt = phase === "report" ? (board?.turn === TREATMENT_TURN ? 2 : 0) + Math.min(1, board?.step ?? 0)
     : phase === "open" ? handOverStep : (part === "treatment" ? 2 : 0) + Math.min(1, walk?.at ?? 0);
   const tibiaActive = fracture && (phase === "report" || phase === "live" && (kneeOpen || walk !== null));
-  const tibia = useTibiaReplay(fracture, fractureAt, replay);
+  const tibia = useTibiaReplay(fracture, fractureAt);
   const drawing = useMemo(() => tibia.model ? tibiaDrawing(tibia.model, fractureAt) : "", [tibia.model, fractureAt]);
-  const flatDrawing = useMemo(() => flat && tibia.model ? tibiaDrawing(tibia.model, tibia.time) : "", [flat, tibia.model, tibia.time]);
+  // After handover the address itself is the patient's sample link. The browser can share it directly.
+  useEffect(() => {
+    if (!fracture) return;
+    if (phase === "open" || phase === "report") {
+      history.replaceState(null, "", replayUrl(fractureAt, !!launch && !launch.generic));
+    } else if (phase === "live" && new URLSearchParams(location.search).has("replay")) {
+      const url = new URL(location.href);
+      url.searchParams.delete("replay");
+      history.replaceState(null, "", url);
+    }
+  }, [fracture, phase, fractureAt, launch]);
   const bodyMarks = useMemo(() => Object.fromEntries(elsewhere.map((f) => [f.id, f.kind] as [string, MarkKind])), [elsewhere]);
   // While the menu's "Case" row is focused, the case shows on the body: a ring on the knee it is about
   // (D-017), and nothing else. Of the bones the region names, the kneecap is the one that sits on the joint.
@@ -397,13 +406,24 @@ export function Stage() {
   // Between the animations the knee follows the talk again (captain, 2026-11-28).
   const autoLook: Picked | null = zoomed && lastMarked && !onBody && (!picture || anim !== "playing") ? { pack: "knee", id: lastMarked } : null;
 
-  // Each step turns the camera to what it is about, or plays its movement, which frames the knee itself.
+  // Each step turns the camera to what it is about from its best side, or plays its movement, which frames
+  // the knee itself. A step that only points at a structure shows it alone, the rest of the joint as glass.
   const lookKey = picture ? picture.look.join(" ") : null, stepMotion = picture?.motion ?? null;
+  const stepAngle = walk && shot ? angleFor(walk.steps[shot.index]) : undefined;
+  const pointsOnly = !!picture && picture.implants.length === 0 && !stepMotion;
   useEffect(() => {
-    if (lookKey === null) return;
+    // Only the live visit's own isolation is undone here; the take-home's deck sets its own.
+    if (lookKey === null) {
+      if (phase === "live") bodyRef.current?.isolate(null);
+      return;
+    }
+    const ids = lookKey ? lookKey.split(" ") : [];
+    bodyRef.current?.isolate(pointsOnly && ids.length ? ids : null, false);
     if (stepMotion) bodyRef.current?.playMotion(stepMotion);
-    else bodyRef.current?.setCameraView(lookKey ? lookKey.split(" ") : []);
-  }, [lookKey, stepMotion, walk?.n]);
+    else bodyRef.current?.setCameraView(ids, stepAngle);
+  }, [lookKey, stepMotion, stepAngle, pointsOnly, walk?.n, phase]);
+  // What stands in front of the structure talked about lifts off while it is (liveAnimation.ts).
+  const lifted = useMemo(() => (phase === "live" ? liftedFor([...(picture?.look ?? []), current]) : []), [phase, picture, current]);
   // The live visit opens on the see-through body zooming in to the knee (captain, 2026-11-28); the knee drag
   // stands only for a step that shows the shin, torn and giving way or held by the new ligament.
   const dragOn = shot?.view === "drag";
@@ -517,7 +537,9 @@ export function Stage() {
     // picture, so it reads as a knee and is seen whole; which side the camera looks from follows the slide.
     const shown = ids.length ? [...new Set([...ids, "femur", "tibia"])] : [];
     setSpot(shown);
-    setFocus({ parts: shown.map((id) => ({ pack: "knee" as const, id })), key: ++serial.current, seconds: GLIDE_SECONDS });
+    // The knee fills the room it has beside the paper (captain, 2026-11-28): the two bones are always in
+    // the picture, and the camera stands as near as they allow.
+    setFocus({ parts: (shown.length ? shown : ["femur", "tibia"]).map((id) => ({ pack: "knee" as const, id })), key: ++serial.current, seconds: GLIDE_SECONDS, fill: KNEE_FILL });
   };
   const moving = useRef(0);
   const damagedId = shownFindings.find((f) => f.kind === "damaged" && f.pack === "knee")?.id;
@@ -659,7 +681,7 @@ export function Stage() {
   };
   const close = () => {
     leave();
-    setShaftNamed(false); setFlat(false);
+    setShaftNamed(false);
     setVisit(EMPTY_VISIT);
     setTurns([]);
     setRoute(null);
@@ -806,7 +828,7 @@ export function Stage() {
       <StageBody
         ref={bodyRef}
         tibia={tibiaActive && tibia.model ? { model: tibia.model, time: tibia.time } : null}
-        className={tibiaActive && flat ? `${styles.body} ${fractureStyles.flatBody}` : dragOn ? `${styles.body} ${styles.bodyAway}` : styles.body}
+        className={dragOn ? `${styles.body} ${styles.bodyAway}` : styles.body}
         away={dragOn}
         formed
         region={region}
@@ -823,7 +845,7 @@ export function Stage() {
         shift={phase === "report" && width > NARROW ? reportShift(width) : 0}
         // Pulled apart only while the doctor is there to say what it shows: never in the take-home (captain, 2026-11-28).
         apart={phase === "live" && zoomed ? apart : 0}
-        treatment={shownPicture || (hides && hiddenParts.length) ? { implants: shownPicture?.implants ?? [], gone: [...(shownPicture?.gone ?? []), ...(hides ? hiddenParts : [])] } : null}
+        treatment={shownPicture || (hides && (hiddenParts.length || lifted.length)) ? { implants: shownPicture?.implants ?? [], gone: [...(shownPicture?.gone ?? []), ...(hides ? [...hiddenParts, ...lifted] : [])] } : null}
         nudge={phase === "profile" && nudge}
         anchors={anchors}
         onPick={(p) => {
@@ -837,14 +859,7 @@ export function Stage() {
         }}
         onHover={setHover}
       />
-      {tibiaActive && flat && flatDrawing && <div className={fractureStyles.flatFracture} role="img" aria-label="2D view of the left tibial shaft" dangerouslySetInnerHTML={{ __html: flatDrawing }} />}
-      {tibiaActive && tibia.error && <div role="alert" className={fractureStyles.fractureTools}>{tibia.error}</div>}
-      {fracture && phase === "report" && !allSlides && (
-        <div className={fractureStyles.fractureTools}>
-          <Pill tone="glass" aria-pressed={flat} onClick={() => setFlat(!flat)}>{flat ? "View in 3D" : "View in 2D"}</Pill>
-          <Pill tone="glass" onClick={() => setReplay(n => n+1)}>Replay step</Pill>
-        </div>
-      )}
+      {tibiaActive && tibia.error && <p className={styles.dragNote} role="alert">{tibia.error}</p>}
       {phase === "live" && region && (
         <DragKnee
           side={patient.side}
@@ -913,7 +928,6 @@ export function Stage() {
           <OpenPhase
             key="open"
             patient={patient}
-            patientUrl={fracture ? replayUrl(handOverStep, flat) : undefined}
             patientFirst={!!launch && launch.index >= 0}
             code={SAMPLE_VISIT_CODE}
             sample
@@ -925,9 +939,7 @@ export function Stage() {
           <ReportPhase
             key="report"
             patient={patient}
-            visit={shownVisit}
             deck={shown}
-            facts={fracture ? [{ label: "The break", line: tibiaSteps[0].text }, { label: "Fixation", line: tibiaSteps[3].text }] : digest.blocks.slice(0, 3).map((b) => ({ label: b.kicker, line: b.lines[0] ?? "" })).filter((f) => f.line)}
             sheets={sheets}
             current={board?.turn ?? null}
             overview={allSlides}

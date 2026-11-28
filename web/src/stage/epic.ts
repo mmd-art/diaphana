@@ -1,7 +1,5 @@
-// The deck's clock: when the pen does what on a slide, and which sentence of the
-// visit a slide's narration quotes. Pure functions, so the times can be tested and a headless check can
-// seek to them. Nothing is written here: a narration is a sentence the doctor said, or there is none (R3).
-import type { Bubble } from "./visit";
+// The deck's clock: when each piece of a slide is drawn. Pure functions, so the times can be tested and a
+// headless check can seek to them.
 
 /** A slide's size in its own pixels; the deck scales it to its room. Wider than the flat deck's: it is a presentation slide. */
 export const SHEET = { width: 760, height: 540 };
@@ -24,9 +22,6 @@ export interface Timeline {
   /** The red loop comes last, then the name of what it goes round. */
   loop: number;
   label: number;
-  /** The narration's words light up from here, for this long. */
-  say: number;
-  sayFor: number;
   /** The pen is done: Next may appear. */
   end: number;
 }
@@ -52,25 +47,5 @@ export function timelineOf(sentence: string, headline: string, on: { intro: bool
   const loop = at;
   const label = loop + 0.5;
   const end = on.circled ? label + 0.5 : at;
-  return { tag: on.intro ? 0.2 : null, head, headFor, under, arrow: on.arrow ? lead : null, frame, text, textFor, sketch, sketchFor, loop, label, say: frame, sayFor: Math.max(0.8, end - frame - 0.3), end };
-}
-
-// Words too common to tell two sentences apart.
-const COMMON = new Set(["your", "they", "that", "this", "with", "from", "have", "will", "them", "then", "what", "when"]);
-const wordsOf = (text: string) => new Set((text.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((w) => !COMMON.has(w)).map((w) => w.slice(0, 5)));
-
-/**
- * The sentence of the visit a box restates: the one that shares most of the box's own words, if it shares
- * most of them. null when none does: the slide then quotes nobody rather than the wrong sentence.
- */
-export function narrationFor(sentence: string, bubbles: readonly Bubble[]): Bubble | null {
-  const mine = wordsOf(sentence);
-  if (mine.size === 0) return null;
-  let best: Bubble | null = null, most = 0;
-  for (const b of bubbles) {
-    const theirs = wordsOf(b.text);
-    const shared = [...mine].filter((w) => theirs.has(w)).length / mine.size;
-    if (shared > most) [best, most] = [b, shared];
-  }
-  return most >= 0.6 ? best : null;
+  return { tag: on.intro ? 0.2 : null, head, headFor, under, arrow: on.arrow ? lead : null, frame, text, textFor, sketch, sketchFor, loop, label, end };
 }

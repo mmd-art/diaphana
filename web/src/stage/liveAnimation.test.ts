@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACL, animatedSteps, matchShot, scrubPose, talksOfTheKnee, problemAnimation, problemShots, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
+import { ACL, angleFor, animatedSteps, liftedFor, matchShot, scrubPose, talksOfTheKnee, problemAnimation, problemShots, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
 import type { Step } from "./treatment";
 
 type Act = Step["actions"][number] & { a?: string; b?: string };
@@ -88,5 +88,14 @@ describe("the live visit's animations", () => {
     expect(held.twist).toBe(0);
     expect(half.slide).toBeGreaterThan(0);
     expect(half.slide).toBeLessThan(torn.slide);
+  });
+
+  it("lifts the kneecap off what is behind it, and sees each step from its best side", () => {
+    expect(liftedFor([ACL, null])).toEqual(["patella"]);
+    expect(liftedFor(["patella", ACL])).toEqual([]);
+    expect(liftedFor(["tibia"])).toEqual([]);
+    expect(angleFor(step("graft", [{ do: "add_tube", id: "g" }]))).toBe("outer");
+    expect(angleFor(step("tunnels", [{ do: "add_pin", id: "t" }]))).toBe("front");
+    expect(angleFor(step("heals", [{ do: "flex" }]))).toBeUndefined();
   });
 });

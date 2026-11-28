@@ -3,7 +3,7 @@
 // another, a slide each, and the knee drawing with the structure in question circled. While a box is on
 // its slide, the 3D shows what it is about. Every word comes from the server's answer or summary, or from
 // the doctor's own sentences; nothing is written here (R3).
-import { KNEE_IDS } from "../body3d/atlas";
+import { KNEE_IDS, partOf } from "../body3d/atlas";
 import { findingsFromText } from "../body3d/findings.js";
 import type { MotionName } from "../body3d/motions";
 import { kneeIdFor } from "./sketch";
@@ -93,7 +93,7 @@ export function boardOfSample(sample: { question: string; headline: string; step
 export function partsOnDrawing(svg: string): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const m of svg.matchAll(/data-part="([^"]+)"/g)) {
-    const id = kneeIdFor(m[1]);
+    const id = partOf("body", m[1])?.id ?? kneeIdFor(m[1]);
     if (id && !out.get(id)?.includes(m[1])) out.set(id, [...(out.get(id) ?? []), m[1]]);
   }
   return out;
