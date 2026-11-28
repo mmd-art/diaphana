@@ -1,6 +1,7 @@
 // Visits and the patient's taps, stored in ClickHouse over its HTTP interface (D-020). Shapes: docs/CONTRACTS.md.
 // The patient's app posts taps fire and forget, so POST answers at once and the write runs in the background.
 import { send, readJson } from "../lib/http.mjs";
+import { isUnlocked } from "./visits.mjs";
 
 const TYPES = new Set(["open", "tap", "why", "simpler", "next", "listen", "back"]);
 const VISIT_ID = /^[\w-]{1,64}$/;
@@ -58,6 +59,7 @@ async function postEvent(req, res) {
   const visitId = String(body.visitId || "");
   if (!VISIT_ID.test(visitId)) return send(res, 400, { error: { code: "bad_visit", message: "visitId is missing or malformed." } });
   if (!TYPES.has(body.type)) return send(res, 400, { error: { code: "bad_type", message: `type is one of ${[...TYPES].join(", ")}.` } });
+  if (!isUnlocked(visitId)) return send(res, 403, { error: { code: "locked", message: "Open the visit with the code from the text message first." } });
   write("visit_events", { visit_id: visitId, at: now(), type: body.type, detail: String(body.detail ?? "").slice(0, 200) });
   send(res, 202, { ok: true });
 }

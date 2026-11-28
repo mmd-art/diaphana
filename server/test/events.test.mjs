@@ -4,6 +4,7 @@ import http from "node:http";
 
 // A local stand-in for ClickHouse's HTTP interface: /ping, CREATE TABLE, INSERT ... FORMAT JSONEachRow,
 // and the one SELECT events.mjs sends. It checks the auth headers like the real service.
+// It also plays a Vonage that passes every code, so a test can unlock a visit through the real visits routes.
 const fake = { tables: new Map(), calls: [], pingDelayMs: 0, failInsert: false };
 let ch, app, mod;
 
@@ -16,6 +17,8 @@ before(async () => {
       const sql = url.searchParams.get("query") || "";
       fake.calls.push({ path: url.pathname, sql });
       const reply = (status, text) => { res.writeHead(status); res.end(text); };
+      if (url.pathname === "/v2/verify") return reply(202, JSON.stringify({ request_id: `r${fake.calls.length}` }));
+      if (url.pathname.startsWith("/v2/verify/")) return reply(200, JSON.stringify({ status: "completed" }));
       if (url.pathname === "/ping") return setTimeout(() => reply(200, "Ok.\n"), fake.pingDelayMs);
       if (req.headers["x-clickhouse-user"] !== "user" || req.headers["x-clickhouse-key"] !== "pass") return reply(516, "AUTHENTICATION_FAILED");
       let m;
@@ -40,9 +43,14 @@ before(async () => {
   process.env.CLICKHOUSE_URL = `http://localhost:${ch.address().port}`;
   process.env.CLICKHOUSE_USER = "user";
   process.env.CLICKHOUSE_PASSWORD = "pass";
+  process.env.VONAGE_BASE_URL = process.env.CLICKHOUSE_URL;
+  process.env.VONAGE_API_KEY = "key";
+  process.env.VONAGE_API_SECRET = "secret";
   mod = await import("../routes/events.mjs");
+  const visits = await import("../routes/visits.mjs");
+  const routes = { ...mod.routes, ...visits.routes };
   app = http.createServer((req, res) => {
-    const handler = mod.routes[`${req.method} ${new URL(req.url, "http://x").pathname}`];
+    const handler = routes[`${req.method} ${new URL(req.url, "http://x").pathname}`];
     if (handler) return handler(req, res);
     res.writeHead(404); res.end("{}");
   });
@@ -54,6 +62,15 @@ after(() => { ch.close(); app.close(); });
 const base = () => `http://localhost:${app.address().port}`;
 const postEvent = (body) => fetch(`${base()}/api/events`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const listEvents = (visitId) => fetch(`${base()}/api/events?visitId=${encodeURIComponent(visitId)}`);
+const post = async (path, body) => (await fetch(`${base()}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
+let phone = 1510000000;
+const newVisit = async () => (await post("/api/visits", { patientName: "Sample", phone: `+49 ${phone++}`, diagnosis: "sample", level: "adult", marked: [] })).visitId;
+const unlockedVisit = async () => {
+  const visitId = await newVisit();
+  await post("/api/verify/start", { visitId });
+  assert.equal((await post("/api/verify/check", { visitId, code: "123456" })).ok, true);
+  return visitId;
+};
 
 test("warms the service with /ping and creates both tables before writing", async () => {
   await (await listEvents("warm")).json();
@@ -62,13 +79,13 @@ test("warms the service with /ping and creates both tables before writing", asyn
 });
 
 test("a tap is accepted at once and the doctor reads the taps back in time order", async () => {
-  const id = "a".repeat(24);
+  const id = await unlockedVisit();
   for (const [type, detail] of [["open", ""], ["tap", "anterior-cruciate-ligament"], ["why", "anterior-cruciate-ligament"]]) {
     const r = await postEvent({ visitId: id, type, detail });
     assert.equal(r.status, 202);
     assert.deepEqual(await r.json(), { ok: true });
   }
-  await postEvent({ visitId: "b".repeat(24), type: "tap", detail: "medial-meniscus" });
+  await postEvent({ visitId: await unlockedVisit(), type: "tap", detail: "medial-meniscus" });
   const r = await listEvents(id);
   assert.equal(r.status, 200);
   const events = await r.json();
@@ -79,17 +96,21 @@ test("a tap is accepted at once and the doctor reads the taps back in time order
 
 test("POST answers before a slow ClickHouse wakes up", async () => {
   // A fresh import gets its own warm-up, so the slow ping really sits in front of this write.
+  const id = await unlockedVisit();
   fake.pingDelayMs = 1500;
   const fresh = await import(`../routes/events.mjs?slow=${Date.now()}`);
   const server = http.createServer((req, res) => fresh.routes[`${req.method} ${new URL(req.url, "http://x").pathname}`](req, res));
   await new Promise((ok) => server.listen(0, ok));
-  const started = Date.now();
-  const r = await fetch(`http://localhost:${server.address().port}/api/events`, { method: "POST", body: JSON.stringify({ visitId: "slow", type: "tap", detail: "x" }) });
-  assert.equal(r.status, 202);
-  assert.ok(Date.now() - started < 1000, "POST waited for ClickHouse");
-  fake.pingDelayMs = 0;
-  await fetch(`http://localhost:${server.address().port}/api/events?visitId=slow`);
-  server.close();
+  try {
+    const started = Date.now();
+    const r = await fetch(`http://localhost:${server.address().port}/api/events`, { method: "POST", body: JSON.stringify({ visitId: id, type: "tap", detail: "x" }) });
+    assert.equal(r.status, 202);
+    assert.ok(Date.now() - started < 1000, "POST waited for ClickHouse");
+  } finally {
+    fake.pingDelayMs = 0;
+    await fetch(`http://localhost:${server.address().port}/api/events?visitId=${id}`);
+    server.close();
+  }
 });
 
 test("rejects an unknown type and a malformed visitId without writing", async () => {
@@ -97,6 +118,17 @@ test("rejects an unknown type and a malformed visitId without writing", async ()
   assert.equal((await postEvent({ visitId: "c".repeat(24), type: "delete" })).status, 400);
   assert.equal((await postEvent({ visitId: "x'; DROP TABLE visits", type: "tap" })).status, 400);
   assert.equal((await listEvents("")).status, 400);
+  assert.equal(fake.tables.get("visit_events").length, before);
+});
+
+test("a made-up visit, and one whose code has not passed, get 403 and write nothing", async () => {
+  const before = fake.tables.get("visit_events").length;
+  for (const visitId of ["nope-not-a-visit", "1".repeat(24), await newVisit()]) {
+    const r = await postEvent({ visitId, type: "tap", detail: "x" });
+    assert.equal(r.status, 403);
+    assert.equal((await r.json()).error.code, "locked");
+  }
+  await listEvents("warm");
   assert.equal(fake.tables.get("visit_events").length, before);
 });
 
@@ -114,14 +146,16 @@ test("storeVisit writes the visit without the phone number or the name", async (
 });
 
 test("a failed insert is logged and later writes still go through", async (t) => {
+  const id = await unlockedVisit();
+  await listEvents("warm");
   const logged = t.mock.method(console, "error", () => {});
   fake.failInsert = true;
-  await postEvent({ visitId: "f".repeat(24), type: "tap", detail: "one" });
-  await (await listEvents("f".repeat(24))).json();
+  await postEvent({ visitId: id, type: "tap", detail: "one" });
+  await (await listEvents(id)).json();
   fake.failInsert = false;
   assert.equal(logged.mock.callCount(), 1);
-  await postEvent({ visitId: "f".repeat(24), type: "tap", detail: "two" });
-  assert.deepEqual((await (await listEvents("f".repeat(24))).json()).map((e) => e.detail), ["two"]);
+  await postEvent({ visitId: id, type: "tap", detail: "two" });
+  assert.deepEqual((await (await listEvents(id)).json()).map((e) => e.detail), ["two"]);
 });
 
 test("health says whether ClickHouse is set up", () => {

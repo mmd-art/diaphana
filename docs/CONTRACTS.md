@@ -84,6 +84,8 @@ The visit is never returned before the code is checked.
 
 `POST /api/events` answers `202 { "ok": true }` at once and writes in the background, so a sleeping ClickHouse never holds up the patient.
 
+Only a visit whose phone code has passed can take events; any other `visitId` gets `403 { "error": { "code": "locked" } }` and nothing is written.
+
 `GET /api/events?visitId=` returns `[{ "type": "", "detail": "", "at": "2026-11-28T16:06:34.710Z" }]` in time order for the doctor. (The server matches exact paths only, so the visit id goes in the query, not the path.)
 
 The phone number and the patient's name are not stored in ClickHouse.

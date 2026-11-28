@@ -84,5 +84,8 @@ async function verifyCheck(req, res) {
   } catch { send(res, 504, { ok: false, error: { code: "timeout", message: "The code could not be checked." } }); }
 }
 
+// Used by events.mjs: only a patient who passed the code may add to their visit's record.
+export function isUnlocked(visitId) { return visits.get(String(visitId))?.verified === true; }
+
 export const routes = { "POST /api/visits": createVisit, "POST /api/verify/start": verifyStart, "POST /api/verify/check": verifyCheck };
 export const health = () => ({ vonage: Boolean(vonageAuth()) });
