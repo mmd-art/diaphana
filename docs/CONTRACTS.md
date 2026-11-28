@@ -183,6 +183,35 @@ Layout  { "source": "gemini | side_view | gemini+side_view", "estimated": true, 
 - `POST /api/model` adds `"use_layout": true`. `false` rebuilds with the plain stacking rules, for comparison.
 - Without a Gemini key there is no layout (`null`, the plain rules apply), and the check only compares names locally and is marked `mock: true`.
 
+#### Anchored cords and measured rows (D-017)
+
+Every field below is optional. A layout without them builds exactly as before.
+
+```json
+Layout adds          { "depth_span": 0.31, "side_names": { "lateral_meniscus": "meniscus" } }
+Layout.parts[] adds  { "anchors": [ { "to": "femur", "at": "front | centre | back" } ],
+                       "profile": { "y": [-0.6, -0.5], "mid": [0.02, 0.03], "half": [0.11, 0.12] } }
+```
+
+- `anchors` is for cords: each entry names a part from `attached_to` and says where on it, front to back as the viewer of this picture sees it, the cord is fixed. It is Gemini's estimate (`estimated: true` covers it). The builder runs the cord from one anchor to the other in 3D; a cord with no usable anchor is laid on the surface as before.
+- `side_names` maps a front-view `Part.name` to the name the side view gives the same structure, where the two differ. It comes from Gemini, which is now shown both pictures as images, and is only used to pair parts for measuring.
+- `profile` is measured from the side view, never estimated: for rows `y` of the front picture (ascending, front-view units), `mid` is the centre of the part front to back and `half` is half its depth, both in the same units as `x` and `y` (larger side of the drawing = 2.0), positive `mid` towards the viewer.
+- `depth_span` is half the subject's measured front-to-back extent in those units. When present, `z` = ±1 means ±`depth_span`, so measured and estimated parts share one scale.
+
+```python
+# app/layout.py
+async def make_layout(parts, *, topic, request, svg, side_parts=None, side_svg=None, client=None, model=None) -> dict | None: ...
+# app/svg2mesh/sideview.py
+def measure_side_view(front_svg: str, side_svg: str, anterior: str, names: dict[str, str] | None = None) -> dict | None: ...
+# app/svg2mesh/raster.py
+def svg_png(svg: str, size: int = 768) -> bytes | None: ...   # the picture Gemini is shown
+# app/svg2mesh/anchor.py
+def anchored_path(points2d, radius, closed, anchors: list[tuple[str, str]], surfaces: Surfaces, fallback_z: float) -> np.ndarray | None: ...
+# app/svg2mesh/rowprofile.py
+def read(raw) -> RowProfile | None: ...
+def solid(flat: inflate.Flat, prof: inflate.Profile, rows: RowProfile, thickness: float = 1.0) -> inflate.Blob: ...
+```
+
 ```python
 # app/svg2mesh/builder.py
 class InflationBuilder:

@@ -70,3 +70,8 @@ Source: user brief, 2026-11-28 · Decided: 2026-11-28
 Rationale: "have gemini after the f13 calls to judge and assemble the pieces together in a 3d way", then "yes, do it" (user, 2026-11-28). A side view from F13, where one exists, measures depth and overrides the estimate
 Rejected: rebuilding from front, back and side views: F13 keeps no memory between requests, and two back views of the knee came out different from each other and from the front
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Shapes: CONTRACTS.md "Checked pictures and estimated depth"
+
+## D-017 — The layout also carries where each cord attaches, a front-to-side name map and a per-row depth profile measured from the F13 side view; Gemini is shown the pictures, and the builder still makes all geometry
+Rationale: research on 2026-11-28 (notes/INFLATION_RESEARCH.md, plus a second opinion from the Gemini session): the model was a flat relief from the side, ligaments lay on the surface, and only 4 of 11 knee parts shared a name across views. "go ahead - you are working unsupervised, go for it" (user, 2026-11-28)
+Rejected: a learned image-to-3D model or an atlas mesh as the shape source: one fused mesh without our part names, and the F13 drawing would stop being the source of the shapes (D-001)
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Shapes: CONTRACTS.md "Anchored cords and measured rows"
