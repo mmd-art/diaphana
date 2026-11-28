@@ -265,3 +265,214 @@ def test_merge_clamps_and_skips_bad_measurements():
     assert (out["parts"][0]["z"], out["parts"][0]["depth"]) == (1.0, 0.2)
     assert out["parts"][1]["source"] == "gemini"
     assert merge_layouts(base_layout(), measured_layout()) == base_layout()
+
+
+# --- Pictures shown to Gemini, cord anchors, side names, measured rows (D-017) ---
+
+PIC = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><title>Toy</title>'
+       '<rect data-part="part_a" x="10" y="10" width="40" height="40" fill="#cc0000"/>'
+       '<rect data-part="part_b" x="50" y="50" width="40" height="40" fill="#00cc00"/></svg>')
+SIDE_PIC = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+            '<rect data-part="side_x" x="20" y="20" width="60" height="60" fill="#0000cc"/></svg>')
+SIDE_PARTS = [part("side_x"), part("part_c")]
+
+
+def full(**over):
+    """Every part answered; `over` swaps in entries by name."""
+    return [over.get(p["name"], entry(p["name"])) for p in PARTS]
+
+
+def cord(name, attached_to=(), anchors=()):
+    return {**entry(name, form="cord", attached_to=attached_to), "anchors": list(anchors)}
+
+
+def answer_with(entries, side="none", side_names=None):
+    raw = json.loads(answer(*entries, side=side))
+    if side_names is not None:
+        raw["side_names"] = side_names
+    return json.dumps(raw)
+
+
+def image_parts(contents):
+    return [c for c in contents if getattr(c, "inline_data", None) is not None] if isinstance(contents, list) else []
+
+
+@pytest.mark.asyncio
+async def test_front_picture_sent_as_png_with_the_words():
+    fake = FakeGemini(answer(*full()))
+    await make_layout(PARTS, topic="toy", request="a toy", svg=PIC, client=fake, model="m")
+    contents = fake.calls[0]["contents"]
+    imgs = image_parts(contents)
+    assert len(imgs) == 1 and imgs[0].inline_data.mime_type == "image/png"
+    assert imgs[0].inline_data.data.startswith(b"\x89PNG")
+    assert isinstance(contents[0], str) and all(p["name"] in contents[0] for p in PARTS)
+
+
+@pytest.mark.asyncio
+async def test_side_picture_sent_second():
+    fake = FakeGemini(answer(*full(), side="left"))
+    out = await make_layout(PARTS, topic="toy", request="a toy", svg=PIC, side_parts=SIDE_PARTS,
+                            side_svg=SIDE_PIC, client=fake, model="m")
+    assert out["side_anterior"] == "left"
+    imgs = image_parts(fake.calls[0]["contents"])
+    assert len(imgs) == 2 and all(i.inline_data.data.startswith(b"\x89PNG") for i in imgs)
+    assert imgs[0].inline_data.data != imgs[1].inline_data.data
+
+
+@pytest.mark.asyncio
+async def test_unrasterisable_picture_falls_back_to_the_words_alone(monkeypatch):
+    fake = FakeGemini(answer(*full()))
+    await make_layout(PARTS, topic="toy", request="a toy", svg="<not svg", client=fake, model="m")
+    msg = fake.calls[0]["contents"]
+    assert isinstance(msg, str)
+    assert msg == layout.build_message(PARTS, topic="toy", request="a toy", svg="<not svg")
+
+    monkeypatch.setattr(layout.raster, "svg_png", lambda svg, size=768: None)
+    fake = FakeGemini(answer(*full()))
+    await make_layout(PARTS, topic="toy", request="a toy", svg=PIC, client=fake, model="m")
+    assert isinstance(fake.calls[0]["contents"], str)
+
+
+@pytest.mark.asyncio
+async def test_side_picture_failing_keeps_the_front_one(monkeypatch):
+    real = layout.raster.svg_png
+    monkeypatch.setattr(layout.raster, "svg_png", lambda svg, size=768: None if svg == SIDE_PIC else real(svg))
+    fake = FakeGemini(answer(*full()))
+    await make_layout(PARTS, topic="t", request="r", svg=PIC, side_parts=SIDE_PARTS, side_svg=SIDE_PIC,
+                      client=fake, model="m")
+    assert len(image_parts(fake.calls[0]["contents"])) == 1
+
+
+@pytest.mark.asyncio
+async def test_old_call_without_side_svg_still_works():
+    # The jobs seam calls layouter(parts, topic=, request=, svg=, side_parts=) without side_svg
+    fake = FakeGemini(answer(*full()))
+    out = await make_layout(PARTS, topic="t", request="r", svg=PIC, side_parts=None, client=fake, model="m")
+    assert out is not None and "side_names" not in out
+    assert all("anchors" not in p for p in out["parts"])
+
+
+def test_schema_asks_for_anchors_and_side_name_pairs():
+    fields = layout._DraftLayout.model_fields
+    assert list(fields)[-2:] == ["side_anterior", "side_names"]
+    assert "anchors" in layout._DraftPart.model_fields
+    assert set(layout._DraftPair.model_fields) == {"front", "side"}
+
+
+@pytest.mark.asyncio
+async def test_anchors_kept_on_cords_and_resolved():
+    d = cord("strand_d", attached_to=["part_a"],
+             anchors=[{"to": "Part A", "at": " Front "}, {"to": "part_b", "at": "center"}])
+    out = await run(FakeGemini(answer(*full(strand_d=d))))
+    s = {p["name"]: p for p in out["parts"]}["strand_d"]
+    assert s["anchors"] == [{"to": "part_a", "at": "front"}, {"to": "part_b", "at": "centre"}]
+    assert s["attached_to"] == ["part_a", "part_b"]  # an anchor is also an attachment
+
+
+@pytest.mark.asyncio
+async def test_bad_anchors_dropped():
+    d = cord("strand_d", anchors=[
+        {"to": "nowhere", "at": "front"}, {"to": "strand_d", "at": "front"}, {"to": "part_a", "at": "top"},
+        {"to": "part_a", "at": 3}, {"to": 5, "at": "back"}, "part_a", {"at": "back"},
+        {"to": "part_b", "at": "back"}, {"to": "part_b", "at": "back"}])
+    out = await run(FakeGemini(answer(*full(strand_d=d))))
+    s = {p["name"]: p for p in out["parts"]}["strand_d"]
+    assert s["anchors"] == [{"to": "part_b", "at": "back"}]
+
+
+@pytest.mark.asyncio
+async def test_anchors_only_on_cords_and_absent_when_empty():
+    a = {**entry("part_a", form="sheet"), "anchors": [{"to": "part_b", "at": "front"}]}
+    d = cord("strand_d", anchors=[{"to": "nowhere", "at": "front"}])
+    c = {**entry("part_c", form="cord"), "anchors": "part_a"}
+    out = await run(FakeGemini(answer(*full(part_a=a, strand_d=d, part_c=c))))
+    assert all("anchors" not in p for p in out["parts"])
+    assert {p["name"]: p for p in out["parts"]}["part_a"]["attached_to"] == []
+
+
+@pytest.mark.asyncio
+async def test_anchors_capped():
+    many = [{"to": t, "at": at} for t in ("part_a", "part_b", "part_c") for at in ("front", "centre", "back")]
+    out = await run(FakeGemini(answer(*full(strand_d=cord("strand_d", anchors=many)))))
+    assert len({p["name"]: p for p in out["parts"]}["strand_d"]["anchors"]) == layout.MAX_ANCHORS
+
+
+@pytest.mark.asyncio
+async def test_side_names_validated_against_both_pictures():
+    pairs = [{"front": "Part A", "side": "Side X"},      # kept, both names resolved
+             {"front": "part_b", "side": "side_x"},      # two front parts may share one side part
+             {"front": "part_c", "side": "part_c"},      # same name in both: dropped
+             {"front": "invented", "side": "side_x"},    # not a front part
+             {"front": "strand_d", "side": "invented"},  # not a side part
+             {"front": "side_x", "side": "side_x"},      # a side name is not a front part
+             {"front": "part_a", "side": "part_c"},      # second answer for part_a: first wins
+             {"front": 3, "side": None}, "part_a"]
+    out = await run(FakeGemini(answer_with(full(), side="right", side_names=pairs)), side_parts=SIDE_PARTS)
+    assert out["side_names"] == {"part_a": "side_x", "part_b": "side_x"}
+
+
+@pytest.mark.asyncio
+async def test_side_names_need_a_side_picture():
+    pairs = [{"front": "part_a", "side": "side_x"}]
+    out = await run(FakeGemini(answer_with(full(), side_names=pairs)))
+    assert "side_names" not in out
+    out = await run(FakeGemini(answer_with(full(), side_names=[])), side_parts=SIDE_PARTS)
+    assert "side_names" not in out
+
+
+def test_side_names_accept_a_dict():
+    raw = json.loads(answer_with(full()))
+    raw["side_names"] = {"part_a": "side_x", "part_b": "nowhere"}
+    out = layout.validate(raw, PARTS, has_side=True, side_parts=SIDE_PARTS)
+    assert out["side_names"] == {"part_a": "side_x"}
+
+
+def test_instruction_says_gemini_sees_the_pictures():
+    text = layout.SYSTEM_INSTRUCTION
+    assert "image" in text and "anchors" in text and "side_names" in text
+    assert '"front"' in text and '"centre"' in text and '"back"' in text
+
+
+PROFILE = {"y": [-0.6, -0.5], "mid": [0.02, 0.03], "half": [0.11, 0.12]}
+
+
+def test_merge_carries_profile_and_depth_span_untouched():
+    base = base_layout()
+    base["parts"][1]["anchors"] = [{"to": "part_a", "at": "back"}]
+    base["side_names"] = {"part_a": "side_x"}
+    measured = measured_layout(("part_a", -0.2, 2.0))
+    measured["parts"][0]["profile"] = json.loads(json.dumps(PROFILE))
+    measured["depth_span"] = 0.31
+    out = merge_layouts(base, measured)
+    assert out["parts"][0]["profile"] == PROFILE and out["depth_span"] == 0.31
+    assert out["parts"][1]["anchors"] == [{"to": "part_a", "at": "back"}]
+    assert out["side_names"] == {"part_a": "side_x"}
+    # Deep copies: editing the result never reaches either input
+    out["parts"][0]["profile"]["y"].append(9)
+    out["parts"][1]["anchors"][0]["at"] = "front"
+    out["side_names"]["part_b"] = "x"
+    assert measured["parts"][0]["profile"] == PROFILE
+    assert base["parts"][1]["anchors"] == [{"to": "part_a", "at": "back"}] and base["side_names"] == {"part_a": "side_x"}
+
+
+def test_merge_profile_on_a_part_only_measured():
+    measured = measured_layout(("part_z", 0.1, 0.5))
+    measured["parts"][0]["profile"] = PROFILE
+    out = merge_layouts(None, measured)
+    assert out["parts"][0]["profile"] == PROFILE and "depth_span" not in out
+
+
+def test_merge_without_new_fields_keeps_old_shape():
+    out = merge_layouts(base_layout(), measured_layout(("part_a", -0.2, 2.0)))
+    assert "depth_span" not in out and "side_names" not in out
+    assert all("profile" not in p and "anchors" not in p for p in out["parts"])
+
+
+def test_copy_is_deep():
+    base = base_layout()
+    base["parts"][0]["anchors"] = [{"to": "part_b", "at": "front"}]
+    out = merge_layouts(base, None)
+    out["parts"][0]["anchors"].append({"to": "x", "at": "back"})
+    out["parts"][0]["attached_to"].append("x")
+    assert base["parts"][0]["anchors"] == [{"to": "part_b", "at": "front"}]
+    assert base["parts"][0]["attached_to"] == ["part_b"]
