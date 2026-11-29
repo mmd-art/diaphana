@@ -71,6 +71,17 @@ describe("the shipped pack (web/public/atlas)", () => {
     for (const s of sections) expect(s.rx > 0.02 && s.rx < 0.12 && s.rz > 0.02 && s.rz < 0.12).toBe(true);
   });
 
+  it("has no genitals in front of the crotch, and no hole there either (captain, 2026-11-29)", () => {
+    let jutting = 0, crotch = 0;
+    for (let i = 0; i < pack.points.length; i += 3) {
+      const [x, y, z] = [pack.points[i], pack.points[i + 1], pack.points[i + 2]];
+      if (Math.abs(x) < 0.03 && y > 0.76 && y < 0.84 && z > 0.065) jutting++;
+      if (Math.abs(x) < 0.03 && y > 0.76 && y < 0.84 && z > -0.01) crotch++;
+    }
+    expect(jutting).toBe(0);
+    expect(crotch).toBeGreaterThan(40);
+  });
+
   it("names the knee bones the way the F13 drawing does", () => {
     expect(pack.meshes.map((m) => m.id)).toEqual(["femur", "tibia", "fibula", "patella"]);
     expect(pack.meshes.map((m) => m.name)).toEqual(["Left femur", "Left tibia", "Left fibula", "Left patella"]);
