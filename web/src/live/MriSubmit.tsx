@@ -1,7 +1,8 @@
 // Sending a scan in is how a visit starts on the home screen (D-027, CONTRACTS.md "AI pre-read of a scan"): the
 // scan is dropped anywhere on the page, or chosen by a click on the drop zone; the sample visits are two small
 // glass buttons under it, with no sentence beside them (Vitor, 2026-11-29; D-031). A scan loads here for as long
-// as the read runs, the body a cloud building up from the feet under "Loading your scan" (mriLoading.ts); then a
+// as the read runs: the body a cloud a slice of light goes up and down through, leaning to where the scan is of,
+// over one line that says what is going on, and the scan's pictures beside it once they are there (mriLoading.ts); then a
 // knee opens the profile on what the reader returned and a lumbar scan the spine's visit (captain, 2026-11-29). A
 // read that did not go through says so on the same line, with a way to try again; an example opens at once.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -13,7 +14,8 @@ import { SYSTEM_LOOK, partOf, regionFor, type PackId, type Region } from "../bod
 import { lumbarContext } from "../body3d/spine/entry";
 import { KNEE_SOFT } from "../stage/kneeLook";
 import type { ReportMark } from "./report";
-import { CLOUD, GIVE_UP_MS, MIN_MS, NOTHING_YET, readAnswer, rebuildAt, withStep, type Answer, type Loading } from "./mriLoading";
+import { sweepAt } from "../body3d/particles";
+import { ALMOST, CLOUD, GIVE_UP_MS, MIN_MS, NOTHING_YET, REVEAL_MS, readAnswer, rebuildAt, scanKind, shownSlices, statusLine, withStep, type Answer, type Loading, type ScanKind } from "./mriLoading";
 import { isScanFile, startConsultation, startExample, type Example } from "./sentScan";
 import styles from "./MriSubmit.module.css";
 
@@ -31,6 +33,8 @@ export interface SentView {
   calm?: boolean;
   /** While the scan loads: how far the body is built up from its cloud (StageBody `assemble`). */
   assemble?: number | null;
+  /** While the scan is read: the slice of light and where the body leans to (StageBody `scan`). */
+  scan?: { since: number; focus?: readonly number[] | null; parts?: readonly string[] } | null;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -86,30 +90,31 @@ type State = "idle" | "over" | "error";
 const TITLE: Record<State, string> = { idle: "Drop the MRI here", over: "Let go to load it", error: "That did not work" };
 const ICON = { size: 20, strokeWidth: 1.7, "aria-hidden": true } as const;
 
-/** The plates' beat. */
-const FLIP_MS = 1000;
-const PLATES = [0, 1, 2];
-
-// The scan's pictures as a small stack of plates, the top one going to the back on every beat. It stands only
-// once the route has said what the pictures are: a plate with nothing on it would show nothing of the scan.
-function SliceStack({ images }: { images: readonly string[] }) {
-  const [top, setTop] = useState(0);
+// What stands on the page while a scan is read: the scan's pictures in a column beside the body, the one the
+// slice of light is level with standing out, and the one line. The column is filled from the bottom, as the
+// slice starts at the feet. Reduced motion has the line alone.
+function Reading({ loading, since, kind, reduced }: { loading: Loading; since: number; kind: ScanKind; reduced: boolean }) {
+  const [seconds, setSeconds] = useState(0);
   useEffect(() => {
-    const id = window.setInterval(() => setTop((t) => t + 1), FLIP_MS);
+    const id = window.setInterval(() => setSeconds((performance.now() - since) / 1000), 120);
     return () => window.clearInterval(id);
-  }, []);
+  }, [since]);
+  const slices = shownSlices(loading.images);
+  const lit = Math.min(slices.length - 1, Math.floor(sweepAt(seconds) * slices.length));
+  const line = statusLine(loading, seconds, kind);
   return (
-    <div className={styles.stack} aria-hidden="true">
-      {PLATES.map((i) => {
-        // A plate comes back with the next picture each time it has been to the back.
-        const src = images[(i + PLATES.length * Math.floor((top - i + 2) / PLATES.length)) % images.length];
-        return (
-          <div key={i} className={styles.plate} data-depth={(((i - top) % PLATES.length) + PLATES.length) % PLATES.length} data-flip={top > 0 && (top - 1) % PLATES.length === i}>
-            <img src={src} alt="" draggable={false} />
-          </div>
-        );
-      })}
-    </div>
+    <>
+      {!reduced && slices.length > 0 && (
+        <div className={styles.slices} aria-hidden="true">
+          {slices.map((src, i) => <img key={i} src={src} alt="" draggable={false} data-lit={i === lit} style={{ animationDelay: `${i * 150}ms` }} />)}
+        </div>
+      )}
+      <div className={styles.send}>
+        <div className={styles.slot}>
+          <Glass className={styles.status} role="status"><span key={line} className={styles.line}>{line}</span></Glass>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -123,6 +128,8 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
   const [over, setOver] = useState(false);
   // What is known of the scan on its way, or null when none is.
   const [loading, setLoading] = useState<Loading | null>(null);
+  // When the load began (performance.now(), the clock the body's slice of light runs on) and what the file is of.
+  const [read, setRead] = useState<{ since: number; kind: ScanKind }>({ since: 0, kind: "knee" });
   // A read that did not go through: what to say on the loading line, and the file to send again.
   const [failed, setFailed] = useState<{ message: string; file: File } | null>(null);
   const run = useRef<AbortController | null>(null);
@@ -171,6 +178,10 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
     const mine = () => run.current === ctrl;
     const started = performance.now();
     let now: Loading = NOTHING_YET, shown = -1;
+    const kind = scanKind(file.name);
+    // A knee's side is not known from its file: the left one, as the visit it opens is (litView).
+    const scan = reduced ? null : { since: started, ...(kind === "knee" ? { focus: regionFor("left", "knee")?.focus ?? null } : { parts: lumbarContext }) };
+    setRead({ since: started, kind });
     setNote("");
     setFailed(null);
     setLoading(now);
@@ -181,9 +192,9 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
       const built = now.built ?? rebuildAt((performance.now() - started) / 1000);
       if (reduced || Math.abs(built - shown) < 0.004) return;
       shown = built;
-      onView({ assemble: built });
+      onView({ assemble: built, scan });
     };
-    if (!reduced) onView({ assemble: CLOUD });
+    if (!reduced) onView({ assemble: CLOUD, scan });
     const beat = window.setInterval(build, 100);
     const giveUp = window.setTimeout(() => ctrl.abort(), GIVE_UP_MS);
     let answer: Answer;
@@ -201,11 +212,17 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
     window.clearTimeout(giveUp);
     // A scan that is there at once still loads for a moment: the cloud is seen, it does not flash.
     if (!reduced) await wait(MIN_MS - (performance.now() - started));
+    const sent = mine() && answer.ok ? parseSent(answer.json, file.name) : null;
+    // The answer is back: its pictures come to stand beside the body, one after another, before the visit opens.
+    if (sent && sent.images.length > 0 && !reduced) {
+      now = { ...now, built: ALMOST, images: sent.images, back: (performance.now() - started) / 1000 };
+      setLoading(now);
+      await wait(REVEAL_MS);
+    }
     window.clearInterval(beat);
     if (!mine()) return;
-    const scan = answer.ok ? parseSent(answer.json, file.name) : null;
     run.current = null;
-    if (!scan) {
+    if (!sent) {
       // The body forms again as it was, and the loading line says what went wrong, with a way to send it again.
       setLoading(null);
       onView(null);
@@ -213,10 +230,10 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
       return;
     }
     // Straight on to the visit: the lumbar spine has a visit of its own on the stage, opened by its address.
-    if (scan.pack === "body") return window.location.assign("/?demo=spine&start=1");
+    if (sent.pack === "body") return window.location.assign("/?demo=spine&start=1");
     setLoading(null);
     onView(null);
-    startConsultation(scan);
+    startConsultation(sent);
   }, [onView, reduced]);
   // The whole page takes the drop, so nobody has to aim; and a file let go beside the zone is never opened by the browser.
   const idle = !loading && !failed && !opening;
@@ -255,12 +272,7 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
         </div>
       </div>
     ) : loading ? (
-      <div className={styles.send}>
-        <div className={styles.slot}>
-          {!reduced && loading.images.length > 0 && <SliceStack images={loading.images} />}
-          <Glass className={styles.status} role="status">Loading your scan{loading.count ? ` · ${loading.count.done} of ${loading.count.of}` : ""}</Glass>
-        </div>
-      </div>
+      <Reading loading={loading} since={read.since} kind={read.kind} reduced={reduced} />
     ) : (
       <div className={styles.send}>
         {over && <div className={styles.veil} aria-hidden="true" />}

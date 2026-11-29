@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALMOST, CLOUD, DISSOLVE_SECONDS, NOTHING_YET, readAnswer, rebuildAt, withStep } from "./mriLoading";
+import { ALMOST, CHECKING_AFTER, CLOUD, DISSOLVE_SECONDS, NOTHING_YET, READ_SECONDS, readAnswer, rebuildAt, scanKind, shownSlices, statusLine, withStep } from "./mriLoading";
 
 describe("rebuildAt", () => {
   it("holds the cloud while the body falls back to it, then only ever builds up", () => {
@@ -78,5 +78,32 @@ describe("readAnswer", () => {
   it("ends in the stream's own sentence when it fails, and says so when it ends without an answer", async () => {
     expect(await readAnswer(lines([{ step: "received" }, { step: "error", error: { message: "The reader is not installed." } }]), () => {})).toMatchObject({ ok: false, message: "The reader is not installed." });
     expect(await readAnswer(lines([{ step: "received" }]), () => {})).toMatchObject({ ok: false, message: "The scan could not be loaded." });
+  });
+});
+
+describe("the line under a load", () => {
+  const png = (n: number) => Array.from({ length: n }, (_, i) => `data:image/png;base64,${i}`);
+  it("tells the kind of scan from its file", () => {
+    expect([scanKind("a.npy"), scanKind("a.PCK"), scanKind("a.mha"), scanKind("a.nii.gz")]).toEqual(["knee", "knee", "spine", "spine"]);
+  });
+  it("moves on by time, and names a number only when the route gave one", () => {
+    expect(statusLine(NOTHING_YET, 0, "knee")).toBe("Loading your scan");
+    expect(statusLine(NOTHING_YET, CHECKING_AFTER + 1, "knee")).toBe("Checking the ligaments");
+    expect(statusLine(NOTHING_YET, 100, "spine")).toBe("Checking the discs");
+    expect(statusLine({ ...NOTHING_YET, images: png(5) }, CHECKING_AFTER + 1, "knee")).toBe("Reading 5 slices");
+    expect(statusLine({ ...NOTHING_YET, count: { done: 3, of: 8 } }, 1, "knee")).toBe("Reading slice 3 of 8");
+  });
+  it("says almost there only once the answer is back", () => {
+    expect(statusLine(NOTHING_YET, 120, "knee")).not.toBe("Almost there");
+    const back = { ...NOTHING_YET, images: png(1), back: 10 };
+    expect(statusLine(back, 10.1, "knee")).toBe("1 slice read");
+    expect(statusLine(back, 10.1 + READ_SECONDS, "knee")).toBe("Almost there");
+    expect(statusLine({ ...NOTHING_YET, back: 10 }, 10, "knee")).toBe("Almost there");
+  });
+  it("shows every picture of a short scan and an even spread of a long one", () => {
+    expect(shownSlices(png(4))).toEqual(png(4));
+    const all = png(20), shown = shownSlices(all);
+    expect(shown).toHaveLength(6);
+    expect([shown[0], shown[5]]).toEqual([all[0], all[19]]);
   });
 });

@@ -55,21 +55,15 @@
 .status:has(.retry) { display: flex; align-items: center; gap: 10px; padding-right: 6px; cursor: auto; }
 .retry { flex: none; }
 
-/* The scan's pictures as a small stack of plates, over the line. The top plate goes to the back on every
-   beat (MriSubmit.tsx): it slides out to the side, drops behind the others and comes to rest there. */
-.stack { position: relative; align-self: center; width: clamp(150px, 15vw, 210px); aspect-ratio: 1 / 1; margin: 0 28px 4px 0; pointer-events: none; animation: come var(--duration-slow) var(--ease-enter) 300ms backwards; }
-.plate { position: absolute; inset: 0; overflow: hidden; border-radius: var(--radius); background: #07060f; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 14px 30px rgba(50, 36, 130, .2); transition: transform 520ms var(--ease), opacity 520ms var(--ease); }
-.plate img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.plate[data-depth="0"] { z-index: 3; }
-.plate[data-depth="1"] { z-index: 2; transform: translate(14px, -13px) scale(.95); opacity: .82; }
-.plate[data-depth="2"] { z-index: 1; transform: translate(28px, -26px) scale(.9); opacity: .6; }
-.plate[data-flip="true"] { animation: toBack 640ms var(--ease) both; }
-@keyframes toBack {
-  0% { z-index: 4; transform: none; opacity: 1; }
-  45% { z-index: 4; transform: translate(-58%, 4px) rotate(-7deg); opacity: 1; }
-  46% { z-index: 0; }
-  100% { z-index: 1; transform: translate(28px, -26px) scale(.9); opacity: .6; }
-}
+/* The line's words change as the read goes on: each new one comes in quietly */
+.line { display: inline-block; animation: come 360ms var(--ease-enter) backwards; }
+
+/* The scan's pictures while it is read: a column of small plates beside the body, filled from the bottom as the
+   slice of light starts at the feet. The one the slice is level with stands out (MriSubmit.tsx Reading). */
+.slices { position: fixed; z-index: 5; left: calc(50% + clamp(170px, 17vw, 290px)); top: 50%; translate: 0 -50%; display: flex; flex-direction: column-reverse; gap: 10px; pointer-events: none; }
+.slices img { display: block; width: clamp(46px, 4.2vw, 62px); aspect-ratio: 1 / 1; object-fit: cover; border-radius: 10px; background: #07060f; box-shadow: 0 0 0 1px rgba(255, 255, 255, .5), 0 8px 18px rgba(50, 36, 130, .16); opacity: .5; transition: transform 320ms var(--ease), opacity 320ms var(--ease), box-shadow 320ms var(--ease); animation: plateIn 460ms var(--ease-enter) backwards; }
+.slices img[data-lit="true"] { opacity: 1; transform: translateX(6px) scale(1.16); box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px color-mix(in srgb, var(--accent) 16%, transparent), 0 12px 26px rgba(50, 36, 130, .26); }
+@keyframes plateIn { from { opacity: 0; translate: 12px 0; } }
 
 /* The scan's pictures, once it is there: a box on the left, standing as the stage's own side panels do
    (styles/hud.css), with the way on under it. Not called "card": the app's palette (styles/palette.css)
@@ -118,7 +112,7 @@
   .box { width: min(300px, 100%); }
   .box > :first-child { height: auto; }
   .report { display: none; }
-  .stack { width: 132px; }
+  .slices { left: auto; right: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .slot, .veil { animation: none; }

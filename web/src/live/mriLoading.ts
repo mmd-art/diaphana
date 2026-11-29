@@ -28,6 +28,8 @@ export interface Loading {
   images: string[];
   /** "3 of 8", only when the route counts. */
   count: { done: number; of: number } | null;
+  /** How many seconds into the load the answer came back; left out while it is still on its way. */
+  back?: number;
 }
 export const NOTHING_YET: Loading = { built: null, images: [], count: null };
 
@@ -54,6 +56,34 @@ export function withStep(now: Loading, step: unknown): Loading {
   }
   const images = name === "images" ? pictures(s.images) : [];
   return { built: Math.max(now.built ?? CLOUD, built), images: images.length ? images : now.images, count };
+}
+
+/** What a scan is of, as far as its file tells: the knee reader takes .npy and .pck, the lumbar one the rest (MriSubmit.tsx FORMATS). */
+export type ScanKind = "knee" | "spine";
+export const scanKind = (name: string): ScanKind => (/\.(npy|pck)$/i.test(name) ? "knee" : "spine");
+
+/** The line moves on from "Loading your scan" after this many seconds; the pictures are shown for REVEAL_MS once the answer is back. */
+export const CHECKING_AFTER = 3.2, READ_SECONDS = 1.2, REVEAL_MS = 2600;
+/** No more than this many of the scan's pictures stand beside the body. */
+export const SHOWN_SLICES = 6;
+
+/** The scan's pictures that stand beside the body: all of them, or SHOWN_SLICES spread evenly over a longer run. */
+export function shownSlices(images: readonly string[], most = SHOWN_SLICES): string[] {
+  if (images.length <= most) return [...images];
+  return Array.from({ length: most }, (_, i) => images[Math.round((i * (images.length - 1)) / (most - 1))]);
+}
+
+/**
+ * The one line under a load, `seconds` in. A number is only ever one the route gave (its count, its pictures);
+ * what is being checked follows from the kind of file, and "Almost there" stands only once the answer is back.
+ */
+export function statusLine(loading: Loading, seconds: number, kind: ScanKind): string {
+  const n = loading.images.length, slices = `${n} ${n === 1 ? "slice" : "slices"}`;
+  if (loading.back !== undefined) return n > 0 && seconds - loading.back < READ_SECONDS ? `${slices} read` : "Almost there";
+  if (loading.count) return `Reading slice ${loading.count.done} of ${loading.count.of}`;
+  if (seconds < CHECKING_AFTER) return "Loading your scan";
+  if (n > 0 && seconds < CHECKING_AFTER * 2) return `Reading ${slices}`;
+  return kind === "knee" ? "Checking the ligaments" : "Checking the discs";
 }
 
 /** How the route answered in the end: its answer as JSON, or its own sentence of what went wrong. */

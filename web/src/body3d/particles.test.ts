@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bodyFlight, columnOf, dust, dustBehind, easeEnter, mulberry32, pointProgress } from "./particles";
+import { bodyFlight, columnOf, dust, dustBehind, easeEnter, mulberry32, pointProgress, SWEEP_SECONDS, sweepAt } from "./particles";
 
 describe("mulberry32", () => {
   it("gives the same cloud for the same seed", () => {
@@ -81,5 +81,14 @@ describe("dustBehind", () => {
   it("gives every speck its own seed", () => {
     expect(d.seed).toHaveLength(400);
     expect(new Set(d.seed).size).toBeGreaterThan(390);
+  });
+});
+
+describe("sweepAt", () => {
+  it("goes from the feet to the crown and back, once every SWEEP_SECONDS", () => {
+    expect(sweepAt(0)).toBe(0);
+    expect(sweepAt(SWEEP_SECONDS / 2)).toBeCloseTo(1);
+    expect(sweepAt(SWEEP_SECONDS)).toBeCloseTo(0);
+    for (let s = 0; s < 20; s += 0.1) { expect(sweepAt(s)).toBeGreaterThanOrEqual(0); expect(sweepAt(s)).toBeLessThanOrEqual(1); }
   });
 });

@@ -102,3 +102,11 @@ export function easeEnter(x: number): number {
 export function pointProgress(p: number, delay: number): number {
   return easeEnter((p - delay * DELAY_SHARE) / (1 - DELAY_SHARE));
 }
+
+/** A scan's slice of light goes from the feet to the crown and back in this many seconds (stageScene setScan). */
+export const SWEEP_SECONDS = 4.4;
+
+/** Where the slice stands `seconds` into a read: 0 at the feet, 1 at the crown, slowing where it turns. */
+export function sweepAt(seconds: number): number {
+  return 0.5 - 0.5 * Math.cos((Math.max(0, seconds) * 2 * Math.PI) / SWEEP_SECONDS);
+}

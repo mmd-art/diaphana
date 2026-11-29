@@ -28,7 +28,7 @@ import type { TibiaModel } from "./tibia/model";
 import { Implants, type KneeSurgeryPlayback } from "./implantMeshes";
 import { LUMBAR_FLEX_WEIGHTS, LUMBAR_FRAGMENT, LUMBAR_NERVE, LUMBAR_SECONDS, herniatedDisc, lumbarDisc, lumbarFrame, lumbarIllustration, lumbarLevels, lumbarRotation, lumbarSettledFrame, lumbarVertebra, type LumbarPlayback } from "./spine/motion";
 import type { ImplantAsk } from "./implants";
-import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, dustBehind, mulberry32, type Column } from "./particles";
+import { ASSEMBLE_SECONDS, DELAY_SHARE, sweepAt, bodyFlight, columnOf, dust, dustBehind, mulberry32, type Column } from "./particles";
 
 /** How the doctor marked a structure: the problem itself, or a part worth pointing at (docs/CONTRACTS.md). */
 export type MarkKind = "damaged" | "important";
@@ -52,6 +52,11 @@ const DUST_POINTS = 900;
  * still reads, and at no more than this many device pixels to a CSS pixel.
  */
 const CLOUD_SHARE = 0.3, CLOUD_GROW = 1.45, CLOUD_DENSE = 1.35, CLOUD_RATIO = 1;
+/**
+ * While a scan is read (setScan): the slice of light fades in and out over SCAN_FADE seconds, and the camera
+ * leans SCAN_LEAN of the way to the region, to SCAN_NEAR of its distance, over SCAN_LEAN_SECONDS.
+ */
+const SCAN_FADE = 0.7, SCAN_LEAN = 0.32, SCAN_NEAR = 0.88, SCAN_LEAN_SECONDS = 6;
 /** How closely a held cloud follows where it is told to be: the seconds in which it covers most of the way there. */
 const HOLD_GLIDE_SECONDS = 0.9;
 /** Specks behind the body, across the middle of the field. */
@@ -147,6 +152,10 @@ uniform float uDrift;
 uniform float uRefDepth;
 uniform float uOpacity;
 uniform vec3 uColor;
+uniform float uScan;
+uniform float uScanY;
+uniform vec3 uFocus;
+uniform float uFocusOn;
 varying vec3 vColor;
 varying float vAlpha;
 // easeOutQuint is cubic-bezier(.22,1,.36,1)
@@ -155,6 +164,7 @@ void main() {
   vec3 to = position;
   float alpha = uOpacity;
   float size = uSize * mix(0.75, 1.25, aSeed);
+  float lit = 0.0;
 #ifdef DUST
   vec3 p = to + 0.04 * vec3(snoise(to * 0.7 + uTime * 0.03), snoise(to * 0.7 + 31.0 + uTime * 0.03), 0.0) * uDrift;
   alpha *= mix(0.35, 1.0, aSeed);
@@ -180,9 +190,16 @@ void main() {
 #else
   // Alpha by depth: the side facing the camera is brighter than the far side.
   alpha *= mix(1.0, 0.42, smoothstep(-0.12, 0.16, depth - uRefDepth));
-  gl_PointSize = size * clamp(uRefDepth / depth, 0.6, 2.4);
+  // While a scan is read (setScan): the points the slice passes show stronger for a moment, and those of the
+  // region the scan is of stand larger and stronger. Uniforms only, so the cloud stays one draw.
+  float band = uScan * exp(-pow((p.y - uScanY) / 0.034, 2.0));
+  vec3 off = p - uFocus;
+  float near = uFocusOn * exp(-dot(off, off) / 0.022);
+  alpha *= 1.0 + 1.5 * band + 1.1 * near;
+  gl_PointSize = size * clamp(uRefDepth / depth, 0.6, 2.4) * (1.0 + 0.55 * band + 0.45 * near);
+  lit = max(band, 0.6 * near);
 #endif
-  vColor = uColor;
+  vColor = mix(uColor, uColor * vec3(0.72, 0.62, 1.25), lit);
   vAlpha = alpha;
 }`;
 
@@ -205,6 +222,7 @@ function pointsMaterial(dustLayer: boolean, u: { size: number; opacity: number; 
       uProgress: { value: 0 }, uTime: { value: 0 }, uDrift: { value: 1 }, uRefDepth: { value: 5 },
       uSize: { value: u.size }, uOpacity: { value: u.opacity }, uSoft: { value: u.soft },
       uColor: { value: u.color ?? new Color("#ffffff") },
+      uScan: { value: 0 }, uScanY: { value: 0 }, uFocus: { value: new Vector3() }, uFocusOn: { value: 0 },
     },
     transparent: true,
     depthTest: false,
@@ -577,6 +595,14 @@ export class StageScene {
   private formed = false;
   /** Where the assemble is held while something is being waited for (setAssemble), or null. */
   private assembleGoal: number | null = null;
+  /** The read of a scan that is on its way (setScan): when it began, and where on the body the scan is of. */
+  private scan: { since: number; focus: Vector3 | null } | null = null;
+  private scanKey = "";
+  private scanOn = 0;
+  private scanLean = 0;
+  private scanY = 0;
+  private scanFocus = new Vector3();
+  private scanPlane!: Mesh;
   private progress = 0;
   private opacity = 1;
   private solid = 0;
@@ -647,6 +673,8 @@ export class StageScene {
     this.scene.add(key, rim);
     this.ground = this.makeGround();
     this.scene.add(this.ground);
+    this.scanPlane = this.makeScanPlane();
+    this.scene.add(this.scanPlane);
     // The body's outline, drawn first and without colour: it only says "something stands here", so the
     // dust behind the body is left out where the body is. Its shape is the body surface of the pack.
     this.outline = new Mesh(new BufferGeometry(), this.leg.install(new MeshBasicMaterial({ colorWrite: false })));
@@ -1242,6 +1270,38 @@ export class StageScene {
   }
 
   /**
+   * The read of a scan on its way, or null: a slice of light goes up and down through the cloud from `since`
+   * (a performance.now() time, so the page can keep step with it), and the camera leans towards where the scan
+   * is of: `focus` in metres, or the middle of the body parts named. Reduced motion shows none of it.
+   */
+  setScan(scan: { since: number; focus?: readonly number[] | null; parts?: readonly string[] } | null): void {
+    const key = JSON.stringify(scan);
+    if (key === this.scanKey) return;
+    this.scanKey = key;
+    const leaned = !!this.scan?.focus;
+    if (!scan || this.reduced) {
+      this.scan = null;
+      if (leaned && !this.zoomed) this.fly(this.home, true);
+      return;
+    }
+    let focus = scan.focus ? new Vector3().fromArray(scan.focus) : null;
+    if (!focus && scan.parts) {
+      const box = new Box3();
+      for (const id of scan.parts) {
+        const mesh = this.bodyParts.get(id)?.mesh;
+        if (mesh) box.expandByObject(mesh);
+      }
+      if (!box.isEmpty()) focus = box.getCenter(new Vector3());
+    }
+    this.scan = { since: scan.since, focus };
+    if (!focus || leaned || this.zoomed) return;
+    this.scanFocus.copy(focus);
+    // A lean, not a flight in: the whole body stays in the picture, the region a little nearer the middle.
+    const look = this.home.look.clone().lerp(focus, SCAN_LEAN);
+    this.fly({ at: look.clone().add(this.home.at.clone().sub(this.home.look).multiplyScalar(SCAN_NEAR)), look }, false, SCAN_LEAN_SECONDS);
+  }
+
+  /**
    * The region that matters, or null for the plain whole body. With a region the body turns into a soft
    * x-ray and the detailed pack stands solid and coloured in its place; `zoomed` also flies the camera in.
    */
@@ -1629,6 +1689,20 @@ export class StageScene {
   }
 
   // A soft dark ellipse under the feet: the body stands on something.
+  /** The slice of light of a scan being read: a flat disc, clear in the middle and stronger towards its rim. */
+  private makeScanPlane(): Mesh {
+    const plane = new Mesh(new CircleGeometry(0.46, 64), new ShaderMaterial({
+      uniforms: { uOn: { value: 0 }, uColor: { value: new Color("#5b47d6") } },
+      vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: "uniform float uOn; uniform vec3 uColor; varying vec2 vUv; void main() { float d = length(vUv - 0.5) * 2.0; gl_FragColor = vec4(uColor, uOn * (0.07 + 0.3 * smoothstep(0.55, 1.0, d)) * (1.0 - smoothstep(0.96, 1.0, d))); }",
+      transparent: true, depthTest: false, depthWrite: false, side: DoubleSide,
+    }));
+    plane.rotation.x = -Math.PI / 2;
+    plane.visible = false;
+    plane.frustumCulled = false;
+    return plane;
+  }
+
   private makeGround(): Mesh {
     const c = document.createElement("canvas");
     c.width = c.height = 256;
@@ -1996,6 +2070,18 @@ export class StageScene {
       this.resize();
     }
 
+    // The slice of a scan being read: its height comes from the clock the page shares, never from a count of frames.
+    this.scanOn = approach(this.scanOn, this.scan && !this.reduced ? 1 : 0, dt / SCAN_FADE);
+    this.scanLean = approach(this.scanLean, this.scan?.focus && !this.reduced ? 1 : 0, dt / SCAN_LEAN_SECONDS * 2);
+    if (this.scan) {
+      const col = this.column ?? { minY: 0, maxY: 1.72, cx: 0, cz: 0 };
+      // Short of the soles and the crown, so the slice turns inside the body and inside the picture.
+      this.scanY = col.minY + (col.maxY - col.minY) * (0.04 + 0.88 * sweepAt((now - this.scan.since) / 1000));
+      this.scanPlane.position.set(col.cx, this.scanY, col.cz);
+    }
+    this.scanPlane.visible = this.scanOn > 0.01 && this.solid < 1;
+    (this.scanPlane.material as ShaderMaterial).uniforms.uOn.value = this.scanOn * (1 - this.solid);
+
     if (this.flight) {
       this.flight.t = Math.min(1, this.flight.t + dt / this.flight.seconds);
       const g = glide({ at: this.flight.from.at.toArray(), look: this.flight.from.look.toArray() }, { at: this.flight.to.at.toArray(), look: this.flight.to.look.toArray() }, easeInOut(this.flight.t));
@@ -2037,6 +2123,10 @@ export class StageScene {
       const u = l.material.uniforms;
       u.uProgress.value = this.progress;
       u.uTime.value = this.time;
+      u.uScan.value = this.scanOn;
+      u.uScanY.value = this.scanY;
+      u.uFocus.value.copy(this.scanFocus);
+      u.uFocusOn.value = this.scanLean;
       // The particles are the opening only: once the body is solid nothing sparkles on it or around it.
       u.uDrift.value = this.reduced ? 0 : 1;
       u.uOpacity.value = l.opacity * (l.dust ? 1 : this.opacity * (1 - this.solid) * (this.light ? CLOUD_DENSE : 1));
