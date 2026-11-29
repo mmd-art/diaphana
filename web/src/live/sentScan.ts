@@ -33,3 +33,21 @@ export function startExample(which: Example): void {
 
 /** The formats the readers take (server/routes/mri_read.mjs): asked before sending, so a wrong file costs no wait. */
 export const isScanFile = (name: string) => /\.(mha|nii|nii\.gz|npy|pck)$/i.test(name);
+
+/** A knee scan dropped on the home screen: the stage takes the file and reads it inside the profile's MRI card. */
+const uploadListeners = new Set<(file: File) => void>();
+
+/** The stage subscribes; the returned function unsubscribes. */
+export function onUpload(listener: (file: File) => void): () => void {
+  uploadListeners.add(listener);
+  return () => { uploadListeners.delete(listener); };
+}
+
+/** true when something took the file: without a listener the home screen loads it itself. */
+export function startUpload(file: File): boolean {
+  uploadListeners.forEach((l) => l(file));
+  return uploadListeners.size > 0;
+}
+
+/** The knee readers' formats: such a scan opens the profile at once and is read there. */
+export const isKneeFile = (name: string) => /\.(npy|pck)$/i.test(name);

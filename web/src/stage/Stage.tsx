@@ -24,8 +24,10 @@ import type { Deck } from "./ReportPhase";
 import { HomeLight } from "./HomeLight";
 import { JOINT, KNEE_SOFT } from "./kneeLook";
 import { LivePhase, type AnimState, type LivePart } from "./LivePhase";
-import { onConsultation, onExample } from "../live/sentScan";
+import { onConsultation, onExample, onUpload } from "../live/sentScan";
+import { READ_BY_AI, flaggedFindings, readRows, reportRows, sentMri, statusLine, useMriUpload } from "./mriUpload";
 import { loadMriCase, readMri, type MriCase, type MriRead } from "./mri";
+import type { SentScan } from "../live/MriSubmit";
 import { INITIAL, reduce, regionOpen } from "./machine";
 import { OpenPhase } from "./OpenPhase";
 import { VerifiedOpenPhase } from "./VerifiedOpenPhase";
@@ -327,18 +329,38 @@ export function Stage() {
   // A knee scan sent in from the home screen becomes this visit's MRI (web/src/live/MriSubmit.tsx, D-027): its
   // pictures stand on the profile and the profile opens. What the route's reader made of the scan is not marked
   // on the body: the stage shows the pictures, and what is on them is the doctor's to say (captain, 2026-11-29).
+  // A knee scan dropped on the home screen opens the profile at once, and its MRI card reads it there (captain,
+  // 2026-11-29): the pictures and the reader's rows stand in the card, and what the reader flagged lights on the body.
+  const takeRead = useCallback((scan: SentScan) => {
+    setMri(sentMri(scan.images));
+    setMriRead({ region: "left-knee", findings: flaggedFindings(scan), context: scan.context, source: "gemini" });
+  }, []);
+  const upload = useMriUpload(takeRead);
+  const { send: sendScan, clear: clearScan } = upload;
+  useEffect(() => onUpload((file) => {
+    setMri(sentMri());
+    setMriRead(null);
+    void sendScan(file);
+    dispatch({ type: "menu.take", row: "demo" });
+  }), [sendScan]);
   useEffect(() => onConsultation((scan) => {
     if (scan.pack !== "knee") return;
-    setMri({ title: scan.name, slices: scan.images.map((src) => ({ src, plane: "sagittal" })), report: "", reportNote: "", credit: "", licence: "", licenceUrl: "", sample: false, readerSample: "sent" });
-    setMriRead({ region: "left-knee", findings: [], context: scan.context, source: "gemini" });
+    clearScan();
+    takeRead(scan);
     dispatch({ type: "menu.take", row: "demo" });
-  }), []);
+  }), [clearScan, takeRead]);
   // The sample visits under the home screen's drop zone (web/src/live/MriSubmit.tsx). Which sample a page shows is
-  // fixed by its address, so the other one is a new address that starts by itself (`start`).
+  // fixed by its address, so the other one is a new address that starts by itself (`start`). A scan sent in before
+  // gives the sample's own MRI back.
   useEffect(() => onExample((which) => {
-    if ((which === "spine") === spineDemo) return dispatch({ type: "menu.take", row: "demo" });
-    window.location.assign(which === "spine" ? "/?demo=spine&start=1" : "/?start=1");
-  }), [spineDemo]);
+    if ((which === "spine") !== spineDemo) return window.location.assign(which === "spine" ? "/?demo=spine&start=1" : "/?start=1");
+    if (upload.read || mri?.readerSample === "sent") {
+      clearScan();
+      setMriRead(null);
+      void loadMriCase(patient.mriBase).then((c) => setMri(c && c.slices.length ? c : null));
+    }
+    dispatch({ type: "menu.take", row: "demo" });
+  }), [spineDemo, upload.read, mri, clearScan, patient.mriBase]);
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
     if (!query.has("start")) return;
@@ -1293,7 +1315,13 @@ export function Stage() {
           <ProfilePhase
             key="profile"
             patient={patient}
-            mri={mri}
+            mri={upload.read && upload.read.status !== "done" ? { ...sentMri(upload.read.slices), title: "" } : mri}
+            card={upload.read && upload.read.status !== "done"
+              ? { reading: { lit: upload.read.lit, status: statusLine(upload.read), busy: upload.read.status === "reading" || upload.read.status === "checking", onRetry: upload.read.status === "failed" || upload.read.status === "busy" ? upload.retry : undefined } }
+              : upload.read?.scan
+                ? { rows: readRows(upload.read.scan), foot: READ_BY_AI }
+                : mriRead ? { rows: reportRows(mriRead), foot: mriRead.source === "gemini" ? READ_BY_AI : undefined } : undefined}
+            readingMri={upload.read?.status === "reading" || upload.read?.status === "checking"}
             onProblem={setNudge}
             onPrev={() => step("prev")}
             onNext={() => step("next")}
