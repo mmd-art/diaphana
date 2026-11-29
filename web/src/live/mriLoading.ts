@@ -62,28 +62,33 @@ export function withStep(now: Loading, step: unknown): Loading {
 export type ScanKind = "knee" | "spine";
 export const scanKind = (name: string): ScanKind => (/\.(npy|pck)$/i.test(name) ? "knee" : "spine");
 
-/** The line moves on from "Loading your scan" after this many seconds; the pictures are shown for REVEAL_MS once the answer is back. */
-export const CHECKING_AFTER = 3.2, READ_SECONDS = 1.2, REVEAL_MS = 2600;
-/** No more than this many of the scan's pictures stand beside the body. */
-export const SHOWN_SLICES = 6;
-
-/** The scan's pictures that stand beside the body: all of them, or SHOWN_SLICES spread evenly over a longer run. */
-export function shownSlices(images: readonly string[], most = SHOWN_SLICES): string[] {
-  if (images.length <= most) return [...images];
-  return Array.from({ length: most }, (_, i) => images[Math.round((i * (images.length - 1)) / (most - 1))]);
-}
+/** A new line of the feed comes every STEP_SECONDS while the read runs and every AFTER_SECONDS once the answer is back, which is then held for REVEAL_MS. */
+export const STEP_SECONDS = 2.2, AFTER_SECONDS = 1.3, REVEAL_MS = 2600;
+/** The message that stands over the feed for as long as a scan is read. */
+export const READING = "Reading your scan";
 
 /**
- * The one line under a load, `seconds` in. A number is only ever one the route gave (its count, its pictures);
- * what is being checked follows from the kind of file, and "Almost there" stands only once the answer is back.
+ * What the upload route does with a scan, in its own order (server/routes/mri_read.mjs uploadOne): it takes the
+ * file, renders a few of its slices, has them checked for the part of the body they show, and runs the reader:
+ * the knee's scores the anterior cruciate ligament, the spine's measures the lumbar discs and ranks them.
  */
-export function statusLine(loading: Loading, seconds: number, kind: ScanKind): string {
-  const n = loading.images.length, slices = `${n} ${n === 1 ? "slice" : "slices"}`;
-  if (loading.back !== undefined) return n > 0 && seconds - loading.back < READ_SECONDS ? `${slices} read` : "Almost there";
-  if (loading.count) return `Reading slice ${loading.count.done} of ${loading.count.of}`;
-  if (seconds < CHECKING_AFTER) return "Loading your scan";
-  if (n > 0 && seconds < CHECKING_AFTER * 2) return `Reading ${slices}`;
-  return kind === "knee" ? "Checking the ligaments" : "Checking the discs";
+const STEPS: Record<ScanKind, readonly string[]> = {
+  knee: ["Sending the scan", "Rendering the slices", "Checking it shows a knee", "Checking the anterior cruciate ligament"],
+  spine: ["Sending the scan", "Rendering the slices", "Checking it shows the lower back", "Measuring the lumbar discs", "Ranking the discs"],
+};
+/** What the page does once the answer is back (MriSubmit.tsx pick). */
+const AFTER: readonly string[] = ["Matching to the 3D body", "Opening the visit"];
+
+/**
+ * The feed under a load, `seconds` in, oldest line first. The route does not tell its steps, so they come by
+ * time, in the route's order, and the last of them stands until the answer is back; the lines of what follows
+ * the answer never come before it.
+ */
+export function feedLines(loading: Loading, seconds: number, kind: ScanKind): string[] {
+  const steps = STEPS[kind];
+  if (loading.back === undefined) return steps.slice(0, Math.min(steps.length, 1 + Math.floor(Math.max(0, seconds) / STEP_SECONDS)));
+  const shown = steps.slice(0, Math.min(steps.length, 1 + Math.floor(loading.back / STEP_SECONDS)));
+  return [...shown, ...AFTER.slice(0, Math.min(AFTER.length, 1 + Math.floor(Math.max(0, seconds - loading.back) / AFTER_SECONDS)))];
 }
 
 /** How the route answered in the end: its answer as JSON, or its own sentence of what went wrong. */

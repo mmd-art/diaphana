@@ -99,7 +99,7 @@ export interface StageBodyProps {
   formed: boolean;
   /** Holds the assemble part-way, 0 the empty cloud to 1 the formed body; null or left out is the formed body. */
   assemble?: number | null;
-  /** The read of a scan on its way: a slice of light through the cloud and a lean to where the scan is of (stageScene setScan). */
+  /** The read of a scan on its way: a band of the cloud showing stronger as a sweep passes, and where the scan is of (stageScene setScan). */
   scan?: { since: number; focus?: readonly number[] | null; parts?: readonly string[] } | null;
   tibia?: { model: TibiaModel; time: number } | null;
   lumbar?: LumbarPlayback | null;

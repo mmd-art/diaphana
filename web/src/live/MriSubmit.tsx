@@ -1,8 +1,8 @@
 // Sending a scan in is how a visit starts on the home screen (D-027, CONTRACTS.md "AI pre-read of a scan"): the
 // scan is dropped anywhere on the page, or chosen by a click on the drop zone; the sample visits are two small
 // glass buttons under it, with no sentence beside them (Vitor, 2026-11-29; D-031). A scan loads here for as long
-// as the read runs: the body a cloud a slice of light goes up and down through, leaning to where the scan is of,
-// over one line that says what is going on, and the scan's pictures beside it once they are there (mriLoading.ts); then a
+// as the read runs: the body a cloud with a thin band of its points showing stronger as a sweep passes, and under
+// it, in the middle, one message and a quiet feed of what the read is doing (mriLoading.ts); then a
 // knee opens the profile on what the reader returned and a lumbar scan the spine's visit (captain, 2026-11-29). A
 // read that did not go through says so on the same line, with a way to try again; an example opens at once.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -14,8 +14,7 @@ import { SYSTEM_LOOK, partOf, regionFor, type PackId, type Region } from "../bod
 import { lumbarContext } from "../body3d/spine/entry";
 import { KNEE_SOFT } from "../stage/kneeLook";
 import type { ReportMark } from "./report";
-import { sweepAt } from "../body3d/particles";
-import { ALMOST, CLOUD, GIVE_UP_MS, MIN_MS, NOTHING_YET, REVEAL_MS, readAnswer, rebuildAt, scanKind, shownSlices, statusLine, withStep, type Answer, type Loading, type ScanKind } from "./mriLoading";
+import { ALMOST, CLOUD, GIVE_UP_MS, MIN_MS, NOTHING_YET, READING, REVEAL_MS, feedLines, readAnswer, rebuildAt, scanKind, withStep, type Answer, type Loading, type ScanKind } from "./mriLoading";
 import { isScanFile, startConsultation, startExample, type Example } from "./sentScan";
 import styles from "./MriSubmit.module.css";
 
@@ -33,7 +32,7 @@ export interface SentView {
   calm?: boolean;
   /** While the scan loads: how far the body is built up from its cloud (StageBody `assemble`). */
   assemble?: number | null;
-  /** While the scan is read: the slice of light and where the body leans to (StageBody `scan`). */
+  /** While the scan is read: the sweep through the cloud and where the scan is of (StageBody `scan`). */
   scan?: { since: number; focus?: readonly number[] | null; parts?: readonly string[] } | null;
 }
 
@@ -90,31 +89,27 @@ type State = "idle" | "over" | "error";
 const TITLE: Record<State, string> = { idle: "Drop the MRI here", over: "Let go to load it", error: "That did not work" };
 const ICON = { size: 20, strokeWidth: 1.7, "aria-hidden": true } as const;
 
-// What stands on the page while a scan is read: the scan's pictures in a column beside the body, the one the
-// slice of light is level with standing out, and the one line. The column is filled from the bottom, as the
-// slice starts at the feet. Reduced motion has the line alone.
+/** The feed shows this many lines; one more is kept while it fades out. */
+const FEED_LINES = 3;
+
+// What stands on the page while a scan is read: one message in the middle under the body, and under it a feed of
+// what the read is doing, the newest line on top and the older ones going down and out (captain, 2026-11-29).
+// Reduced motion has the message and the newest line, standing still.
 function Reading({ loading, since, kind, reduced }: { loading: Loading; since: number; kind: ScanKind; reduced: boolean }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
-    const id = window.setInterval(() => setSeconds((performance.now() - since) / 1000), 120);
+    const id = window.setInterval(() => setSeconds((performance.now() - since) / 1000), 200);
     return () => window.clearInterval(id);
   }, [since]);
-  const slices = shownSlices(loading.images);
-  const lit = Math.min(slices.length - 1, Math.floor(sweepAt(seconds) * slices.length));
-  const line = statusLine(loading, seconds, kind);
+  const all = feedLines(loading, seconds, kind);
+  const lines = all.slice(reduced ? -1 : -(FEED_LINES + 1));
   return (
-    <>
-      {!reduced && slices.length > 0 && (
-        <div className={styles.slices} aria-hidden="true">
-          {slices.map((src, i) => <img key={i} src={src} alt="" draggable={false} data-lit={i === lit} style={{ animationDelay: `${i * 150}ms` }} />)}
-        </div>
-      )}
-      <div className={styles.send}>
-        <div className={styles.slot}>
-          <Glass className={styles.status} role="status"><span key={line} className={styles.line}>{line}</span></Glass>
-        </div>
-      </div>
-    </>
+    <div className={styles.reading}>
+      <Glass className={styles.status} role="status">{READING}</Glass>
+      <ul className={styles.feed}>
+        {lines.map((line, i) => <li key={line} data-age={lines.length - 1 - i}>{line}</li>)}
+      </ul>
+    </div>
   );
 }
 
@@ -128,7 +123,7 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
   const [over, setOver] = useState(false);
   // What is known of the scan on its way, or null when none is.
   const [loading, setLoading] = useState<Loading | null>(null);
-  // When the load began (performance.now(), the clock the body's slice of light runs on) and what the file is of.
+  // When the load began (performance.now(), the clock the body's sweep runs on) and what the file is of.
   const [read, setRead] = useState<{ since: number; kind: ScanKind }>({ since: 0, kind: "knee" });
   // A read that did not go through: what to say on the loading line, and the file to send again.
   const [failed, setFailed] = useState<{ message: string; file: File } | null>(null);
@@ -213,9 +208,9 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
     // A scan that is there at once still loads for a moment: the cloud is seen, it does not flash.
     if (!reduced) await wait(MIN_MS - (performance.now() - started));
     const sent = mine() && answer.ok ? parseSent(answer.json, file.name) : null;
-    // The answer is back: its pictures come to stand beside the body, one after another, before the visit opens.
-    if (sent && sent.images.length > 0 && !reduced) {
-      now = { ...now, built: ALMOST, images: sent.images, back: (performance.now() - started) / 1000 };
+    // The answer is back: the feed says what the page does with it before the visit opens.
+    if (sent && !reduced) {
+      now = { ...now, built: ALMOST, back: (performance.now() - started) / 1000 };
       setLoading(now);
       await wait(REVEAL_MS);
     }

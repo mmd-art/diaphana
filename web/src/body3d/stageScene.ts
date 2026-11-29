@@ -53,10 +53,10 @@ const DUST_POINTS = 900;
  */
 const CLOUD_SHARE = 0.3, CLOUD_GROW = 1.45, CLOUD_DENSE = 1.35, CLOUD_RATIO = 1;
 /**
- * While a scan is read (setScan): the slice of light fades in and out over SCAN_FADE seconds, and the camera
- * leans SCAN_LEAN of the way to the region, to SCAN_NEAR of its distance, over SCAN_LEAN_SECONDS.
+ * While a scan is read (setScan): the band the sweep lights fades in and out over SCAN_FADE seconds, and the
+ * region the scan is of comes up over SCAN_FOCUS_SECONDS.
  */
-const SCAN_FADE = 0.7, SCAN_LEAN = 0.32, SCAN_NEAR = 0.88, SCAN_LEAN_SECONDS = 6;
+const SCAN_FADE = 0.7, SCAN_FOCUS_SECONDS = 3;
 /** How closely a held cloud follows where it is told to be: the seconds in which it covers most of the way there. */
 const HOLD_GLIDE_SECONDS = 0.9;
 /** Specks behind the body, across the middle of the field. */
@@ -190,14 +190,14 @@ void main() {
 #else
   // Alpha by depth: the side facing the camera is brighter than the far side.
   alpha *= mix(1.0, 0.42, smoothstep(-0.12, 0.16, depth - uRefDepth));
-  // While a scan is read (setScan): the points the slice passes show stronger for a moment, and those of the
-  // region the scan is of stand larger and stronger. Uniforms only, so the cloud stays one draw.
-  float band = uScan * exp(-pow((p.y - uScanY) / 0.034, 2.0));
+  // While a scan is read (setScan): the points the sweep passes show a little stronger for a moment, and so do
+  // those of the region the scan is of. No point grows or moves, so the body keeps its outline (captain, 2026-11-29).
+  float band = uScan * exp(-pow((p.y - uScanY) / 0.03, 2.0));
   vec3 off = p - uFocus;
   float near = uFocusOn * exp(-dot(off, off) / 0.022);
-  alpha *= 1.0 + 1.5 * band + 1.1 * near;
-  gl_PointSize = size * clamp(uRefDepth / depth, 0.6, 2.4) * (1.0 + 0.55 * band + 0.45 * near);
-  lit = max(band, 0.6 * near);
+  alpha *= 1.0 + 0.6 * band + 0.4 * near;
+  gl_PointSize = size * clamp(uRefDepth / depth, 0.6, 2.4);
+  lit = max(0.6 * band, 0.35 * near);
 #endif
   vColor = mix(uColor, uColor * vec3(0.72, 0.62, 1.25), lit);
   vAlpha = alpha;
@@ -602,7 +602,6 @@ export class StageScene {
   private scanLean = 0;
   private scanY = 0;
   private scanFocus = new Vector3();
-  private scanPlane!: Mesh;
   private progress = 0;
   private opacity = 1;
   private solid = 0;
@@ -673,8 +672,6 @@ export class StageScene {
     this.scene.add(key, rim);
     this.ground = this.makeGround();
     this.scene.add(this.ground);
-    this.scanPlane = this.makeScanPlane();
-    this.scene.add(this.scanPlane);
     // The body's outline, drawn first and without colour: it only says "something stands here", so the
     // dust behind the body is left out where the body is. Its shape is the body surface of the pack.
     this.outline = new Mesh(new BufferGeometry(), this.leg.install(new MeshBasicMaterial({ colorWrite: false })));
@@ -1270,18 +1267,17 @@ export class StageScene {
   }
 
   /**
-   * The read of a scan on its way, or null: a slice of light goes up and down through the cloud from `since`
-   * (a performance.now() time, so the page can keep step with it), and the camera leans towards where the scan
-   * is of: `focus` in metres, or the middle of the body parts named. Reduced motion shows none of it.
+   * The read of a scan on its way, or null: a thin band of the cloud's own points shows stronger as a sweep goes
+   * up and down through it from `since` (a performance.now() time, so the page can keep step with it), and the
+   * points where the scan is of show a little stronger: `focus` in metres, or the middle of the body parts named.
+   * Nothing is drawn but the cloud, and the camera stays (captain, 2026-11-29). Reduced motion shows none of it.
    */
   setScan(scan: { since: number; focus?: readonly number[] | null; parts?: readonly string[] } | null): void {
     const key = JSON.stringify(scan);
     if (key === this.scanKey) return;
     this.scanKey = key;
-    const leaned = !!this.scan?.focus;
     if (!scan || this.reduced) {
       this.scan = null;
-      if (leaned && !this.zoomed) this.fly(this.home, true);
       return;
     }
     let focus = scan.focus ? new Vector3().fromArray(scan.focus) : null;
@@ -1294,11 +1290,7 @@ export class StageScene {
       if (!box.isEmpty()) focus = box.getCenter(new Vector3());
     }
     this.scan = { since: scan.since, focus };
-    if (!focus || leaned || this.zoomed) return;
-    this.scanFocus.copy(focus);
-    // A lean, not a flight in: the whole body stays in the picture, the region a little nearer the middle.
-    const look = this.home.look.clone().lerp(focus, SCAN_LEAN);
-    this.fly({ at: look.clone().add(this.home.at.clone().sub(this.home.look).multiplyScalar(SCAN_NEAR)), look }, false, SCAN_LEAN_SECONDS);
+    if (focus) this.scanFocus.copy(focus);
   }
 
   /**
@@ -1689,20 +1681,6 @@ export class StageScene {
   }
 
   // A soft dark ellipse under the feet: the body stands on something.
-  /** The slice of light of a scan being read: a flat disc, clear in the middle and stronger towards its rim. */
-  private makeScanPlane(): Mesh {
-    const plane = new Mesh(new CircleGeometry(0.46, 64), new ShaderMaterial({
-      uniforms: { uOn: { value: 0 }, uColor: { value: new Color("#5b47d6") } },
-      vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-      fragmentShader: "uniform float uOn; uniform vec3 uColor; varying vec2 vUv; void main() { float d = length(vUv - 0.5) * 2.0; gl_FragColor = vec4(uColor, uOn * (0.07 + 0.3 * smoothstep(0.55, 1.0, d)) * (1.0 - smoothstep(0.96, 1.0, d))); }",
-      transparent: true, depthTest: false, depthWrite: false, side: DoubleSide,
-    }));
-    plane.rotation.x = -Math.PI / 2;
-    plane.visible = false;
-    plane.frustumCulled = false;
-    return plane;
-  }
-
   private makeGround(): Mesh {
     const c = document.createElement("canvas");
     c.width = c.height = 256;
@@ -2070,17 +2048,14 @@ export class StageScene {
       this.resize();
     }
 
-    // The slice of a scan being read: its height comes from the clock the page shares, never from a count of frames.
+    // The sweep of a scan being read: its height comes from the clock the page shares, never from a count of frames.
     this.scanOn = approach(this.scanOn, this.scan && !this.reduced ? 1 : 0, dt / SCAN_FADE);
-    this.scanLean = approach(this.scanLean, this.scan?.focus && !this.reduced ? 1 : 0, dt / SCAN_LEAN_SECONDS * 2);
+    this.scanLean = approach(this.scanLean, this.scan?.focus && !this.reduced ? 1 : 0, dt / SCAN_FOCUS_SECONDS);
     if (this.scan) {
       const col = this.column ?? { minY: 0, maxY: 1.72, cx: 0, cz: 0 };
-      // Short of the soles and the crown, so the slice turns inside the body and inside the picture.
+      // Short of the soles and the crown, so the sweep turns inside the body.
       this.scanY = col.minY + (col.maxY - col.minY) * (0.04 + 0.88 * sweepAt((now - this.scan.since) / 1000));
-      this.scanPlane.position.set(col.cx, this.scanY, col.cz);
     }
-    this.scanPlane.visible = this.scanOn > 0.01 && this.solid < 1;
-    (this.scanPlane.material as ShaderMaterial).uniforms.uOn.value = this.scanOn * (1 - this.solid);
 
     if (this.flight) {
       this.flight.t = Math.min(1, this.flight.t + dt / this.flight.seconds);

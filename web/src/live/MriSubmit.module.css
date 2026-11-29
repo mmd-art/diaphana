@@ -55,15 +55,17 @@
 .status:has(.retry) { display: flex; align-items: center; gap: 10px; padding-right: 6px; cursor: auto; }
 .retry { flex: none; }
 
-/* The line's words change as the read goes on: each new one comes in quietly */
-.line { display: inline-block; animation: come 360ms var(--ease-enter) backwards; }
-
-/* The scan's pictures while it is read: a column of small plates beside the body, filled from the bottom as the
-   slice of light starts at the feet. The one the slice is level with stands out (MriSubmit.tsx Reading). */
-.slices { position: fixed; z-index: 5; left: calc(50% + clamp(170px, 17vw, 290px)); top: 50%; translate: 0 -50%; display: flex; flex-direction: column-reverse; gap: 10px; pointer-events: none; }
-.slices img { display: block; width: clamp(46px, 4.2vw, 62px); aspect-ratio: 1 / 1; object-fit: cover; border-radius: 10px; background: #07060f; box-shadow: 0 0 0 1px rgba(255, 255, 255, .5), 0 8px 18px rgba(50, 36, 130, .16); opacity: .5; transition: transform 320ms var(--ease), opacity 320ms var(--ease), box-shadow 320ms var(--ease); animation: plateIn 460ms var(--ease-enter) backwards; }
-.slices img[data-lit="true"] { opacity: 1; transform: translateX(6px) scale(1.16); box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px color-mix(in srgb, var(--accent) 16%, transparent), 0 12px 26px rgba(50, 36, 130, .26); }
-@keyframes plateIn { from { opacity: 0; translate: 12px 0; } }
+/* While a scan is read: the message in the middle under the body, and under it the feed of what the read is
+   doing. The newest line stands on top; each older one goes a row down and fades, and the fourth is gone
+   (MriSubmit.tsx Reading). A line is placed by its age, so nothing jumps when one leaves. */
+.reading { position: fixed; z-index: 5; left: 0; right: 0; bottom: clamp(10px, 2vh, 28px); display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
+.feed { position: relative; width: min(420px, calc(100vw - 40px)); height: 66px; margin: 0; padding: 0; list-style: none; }
+.feed li { position: absolute; left: 0; right: 0; top: 0; text-align: center; font-size: 13px; line-height: 22px; color: var(--ink-80); white-space: nowrap; opacity: 0; transition: translate 520ms var(--ease), opacity 520ms var(--ease); animation: feedIn 520ms var(--ease-enter) backwards; }
+.feed li[data-age="0"] { opacity: .86; }
+.feed li[data-age="1"] { translate: 0 22px; opacity: .46; }
+.feed li[data-age="2"] { translate: 0 44px; opacity: .22; }
+.feed li[data-age="3"] { translate: 0 62px; }
+@keyframes feedIn { from { opacity: 0; translate: 0 -8px; } }
 
 /* The scan's pictures, once it is there: a box on the left, standing as the stage's own side panels do
    (styles/hud.css), with the way on under it. Not called "card": the app's palette (styles/palette.css)
@@ -112,11 +114,11 @@
   .box { width: min(300px, 100%); }
   .box > :first-child { height: auto; }
   .report { display: none; }
-  .slices { left: auto; right: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .slot, .veil { animation: none; }
   .zone { transition: none; }
   .status, .box, .report { animation: come var(--duration-slow) var(--ease) backwards; }
+  .feed li { transition: none; animation: none; }
   .phrase { transition: none; }
 }
