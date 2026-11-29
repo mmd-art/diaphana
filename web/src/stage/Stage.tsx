@@ -15,6 +15,7 @@ import { herniatedDisc, type LumbarPlayback } from "../body3d/spine/motion";
 import { useSpeech } from "../live/useSpeech";
 import { useMicLevel } from "./useMicLevel";
 import { answerFor, routeFindings, type RouteFindings } from "./api";
+import { homeFor, leadsHome, stepFrom, type Home } from "./detour";
 import { actionFor, capBoard, capDeck, chaptersOfTreatment, boardOfAnswer, boardOfSample, boardOfVisit, presentationsOf, stepParts, type Explainer } from "./board";
 import { kneeActionFor, type KneeAction } from "./kneeAction";
 import { KneeScrub } from "./KneeScrub";
@@ -52,6 +53,8 @@ import styles from "./Stage.module.css";
 /** A part of the live visit walked through: its script, the shots made of it, the one up, and a count that changes with every move. */
 type Walk = { part: LivePart; steps: Step[]; shots: Shot[]; at: number; n: number };
 const SAMPLE_PACE = 0.55;
+/** How long the way back from an answer to the summary shows all slides before landing on the one it left. */
+const HOMING_MS = 1100;
 /** A flight to a board takes this long: unhurried, and over before the pen has finished (docs/FRONTEND.md 4, camera 900-1800 ms). */
 const GLIDE_SECONDS = 1.2;
 // The knee carries at most this many names at once, the newest; more crowd it (captain, 2026-11-29).
@@ -171,6 +174,9 @@ export function Stage() {
   const [choice, setChoice] = useState<Choice | null>(null);
   // The overview of the deck: all its explanations as cards, the knee out of the picture meanwhile.
   const [overview, setOverview] = useState(false);
+  // The summary slide the last question was asked from: an answer's slides lead back to it (detour.ts).
+  const [home, setHome] = useState<Home | null>(null);
+  const homing = useRef(0);
   // The live visit's two parts (D-030): the problem, then the treatment. Each plays its animation once on
   // the doctor's word and can be played again; the knee can always be dragged and clicked.
   const [part, setPart] = useState<LivePart>("problem");
@@ -824,8 +830,15 @@ export function Stage() {
   // slide is up (the treatment's steps arrive after the visit's) never leaves a box behind.
   const here = board && board.turn !== null ? slides.findIndex((x) => x.turn.id === board.turn && board.step >= x.from && board.step <= x.to) : -1;
   const go = (by: number) => {
-    const other = slides[here + by];
-    if (here >= 0 && other) tell(other.turn.id, other.turn.explainer, by > 0 ? other.from : other.to);
+    const to = here >= 0 ? stepFrom(presentations, slides[here], by, home) : null;
+    if (!to) return;
+    const other = to.slide;
+    tell(other.turn.id, other.turn.explainer, to.home || by > 0 ? other.from : other.to);
+    // Back to the summary the camera steps out over all slides for a moment and lands on the slide it left.
+    if (!to.home || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    window.clearTimeout(homing.current);
+    setOverview(true);
+    homing.current = window.setTimeout(() => setOverview(false), HOMING_MS);
   };
   // A slide that tells several boxes says which one it has come to (EpicDeck.tsx): the knee follows it.
   const toBox = (box: number) => {
@@ -842,7 +855,7 @@ export function Stage() {
     presentation: mine?.key ?? board?.explainer?.key ?? "",
     waitingFor: board?.waiting ?? null,
     failed: !!board?.failed,
-    at: board?.explainer && mine ? { at: mine.slides.indexOf(slides[here]) + 1, total: mine.slides.length, n: here + 1, last: here === slides.length - 1 } : null,
+    at: board?.explainer && mine ? { at: mine.slides.indexOf(slides[here]) + 1, total: mine.slides.length, n: here + 1, last: here === slides.length - 1 && !leadsHome(presentations, slides[here], 1, home) } : null,
   };
 
   // The slides are read aloud (captain, 2026-11-28): the voice says the slide's own sentences while it is
@@ -875,6 +888,7 @@ export function Stage() {
 
   const ask = async (question: string, title = question, voiceSignal?: AbortSignal) => {
     if (pending !== null) return "";
+    setHome(homeFor(presentations, slides[here], board?.step ?? 0, home));
     const mine = session.current;
     // Every question goes to the model, which draws its answer as a new presentation with its sources (D-042).
     // A ready explanation of the sample stands in only for one of the sample's own questions, word for word,
@@ -981,6 +995,8 @@ export function Stage() {
 
   const leave = () => {
     speech.stop();
+    window.clearTimeout(homing.current);
+    setHome(null);
     stopSample();
     setApart(0);
     setOnSlide(null);
@@ -1169,7 +1185,10 @@ export function Stage() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest("input, textarea")) return;
       // Esc steps back to see all slides, and back in again.
-      if (e.key === "Escape") setOverview((open) => !open);
+      if (e.key === "Escape") {
+        window.clearTimeout(homing.current);
+        setOverview((open) => !open);
+      }
       // Over all slides the arrows move the canvas (EpicDeck.tsx, DeckOverview), not the deck.
       if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && !overviewOn.current) turnPage.current(e.key === "ArrowRight" ? 1 : -1);
     };
@@ -1340,8 +1359,9 @@ export function Stage() {
         {phase === "live" && (
           <motion.div key="voice" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
             {/* Without a microphone the recorded visit takes over at once, so its failure is not shown. */}
-            <VoiceBand bubbles={shownVisit.bubbles} error={playing || noMic ? "" : speech.error} level={playing ? 0.5 : level}
-              explanation={activeLiveStep && activeLiveClaim ? { id: activeLiveStep.id, text: activeLiveStep.text, url: activeLiveClaim.url, publisher: activeLiveClaim.publisher } : undefined} />
+            {/* The voice line is there only while the microphone hears and the panel's mic is on (captain, 2026-11-29) */}
+            <VoiceBand bubbles={shownVisit.bubbles} error={playing || noMic ? "" : speech.error} level={level} listening={speech.listening && voiceNav}
+              explanation={activeLiveStep && activeLiveClaim ? { id: activeLiveStep.id, text: activeLiveStep.text } : undefined} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -1421,7 +1441,10 @@ export function Stage() {
             groups={groups}
             current={mine ? { group: mine.key, slide: mine.slides.indexOf(slides[here]) } : null}
             overview={allSlides}
-            onOverview={setOverview}
+            onOverview={(open) => {
+              window.clearTimeout(homing.current);
+              setOverview(open);
+            }}
             voice={voice.silent || spineDemo ? null : { speaking: voice.speaking, muted, onMute: setMuted }}
             busy={pending !== null}
             offers={offers}

@@ -6,7 +6,10 @@
   padding: 0 var(--page-pad) var(--space-3);
   pointer-events: none;
 }
-.voice { align-self: stretch; }
+/* There only while the microphone listens: it fades, and keeps its room */
+.voice { align-self: stretch; opacity: 0; transition: opacity 400ms var(--ease); }
+.voice[data-on] { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .voice { transition: none; } }
 /* One line, centred: a long sentence ends in an ellipsis rather than wrapping. The sentences stack in one
    cell so the old one can fade out where the new one fades in. */
 .caption { display: grid; width: min(70ch, 100%); min-height: 20px; margin-top: -4px; }

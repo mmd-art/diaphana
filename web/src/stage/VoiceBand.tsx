@@ -10,13 +10,18 @@ export type VoiceBandProps = {
   error: string;
   /** 0-1 loudness of the doctor's voice, for the ribbon. */
   level: number;
-  explanation?: { id: string; text: string; url: string; publisher: string };
+  /** The microphone is listening and switched on: only then is the voice line there (captain, 2026-11-29). */
+  listening: boolean;
+  /** The sentence of the step that is up, in place of the transcript's. Words only: no link stands in it. */
+  explanation?: { id: string; text: string };
 };
 
 // The voice of the visit across the foot of the stage (captain, 2026-11-28): the voice line, and under it,
 // very quietly, the sentence being said, on one line. The visit is straight talking: the microphone runs
 // from the moment the live visit opens, so nothing here starts, stops or times it, and nothing stands
-// above the line.
+// above the line. The line is a picture of a microphone that hears: with the mic off, or none listening, it
+// fades out and its room stays, so the sentence under it does not move (captain, 2026-11-29). The sentence is
+// words only: a source is never a link inside it.
 export function VoiceBand(p: VoiceBandProps) {
   const still = useReducedMotion() ?? false;
   const now = captionLines(p.bubbles, 1)[0]?.bubble;
@@ -24,7 +29,7 @@ export function VoiceBand(p: VoiceBandProps) {
     : now ? { key: `s${now.id}`, text: now.text } : p.error ? { key: "error", text: p.error } : null;
   return (
     <div className={styles.band}>
-      <div className={styles.voice}><Ribbon doctor={p.level} /></div>
+      <div className={styles.voice} data-on={p.listening || undefined} aria-hidden="true"><Ribbon doctor={p.listening ? p.level : 0} /></div>
       <div className={styles.caption} role="log" aria-live="polite" aria-label={p.explanation ? "Demo explanation" : "Transcript"}>
         {/* One sentence at a time: the new one fades in where the last one fades out */}
         <AnimatePresence initial={false}>
@@ -38,7 +43,6 @@ export function VoiceBand(p: VoiceBandProps) {
               transition={{ duration: still ? 0 : 0.45 }}
             >
               {line.text}
-              {p.explanation && <> <a href={p.explanation.url} target="_blank" rel="noreferrer">{p.explanation.publisher}</a></>}
             </motion.p>
           )}
         </AnimatePresence>
