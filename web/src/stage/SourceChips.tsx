@@ -18,13 +18,15 @@ function SiteIcon({ src }: { src: string | null }) {
 }
 
 // Where to read on, on the slide itself and under a presentation in the overview (captain, 2026-11-29): one
-// small calm chip per page, the site's icon and its publisher's name, opening in a new tab; and one quiet
-// mark when Tavily's search found them. No other word (D-031).
+// quiet word that says what the row is, then one small calm chip per page, the site's icon and its
+// publisher's name, opening in a new tab; and one quiet mark when Tavily's search found them. No other word (D-031).
 export function SourceChips({ sources, foundBy, label, className }: { sources: readonly ChipSource[]; foundBy: FoundBy; /** Names the list for someone who cannot see it. */ label: string; className?: string }) {
   const [noMark, setNoMark] = useState(false);
   if (!sources.length) return null;
   return (
     <ul className={`${styles.chips}${className ? ` ${className}` : ""}`} aria-label={label}>
+      {/* The list is already named for someone who cannot see it */}
+      <li className={styles.label} aria-hidden="true">Sources</li>
       {sources.map((source) => (
         <li key={source.url}>
           {/* A press on a chip is not a press on the slide under it */}

@@ -17,6 +17,8 @@
   .chip:hover { color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
 }
 .icon { flex: none; width: 14px; height: 14px; border-radius: 3px; object-fit: contain; }
+/* What the row is: one small quiet word at its start (captain, 2026-11-29) */
+.label { align-items: center; padding-right: 4px; font-size: 11.5px; line-height: 1; white-space: nowrap; color: color-mix(in srgb, var(--on-solid) 52%, transparent); }
 /* Who found the pages: no chip, one quiet mark at the end of the row */
-.via { align-items: center; gap: 5px; padding-left: 4px; font-size: 11px; line-height: 1; white-space: nowrap; color: color-mix(in srgb, var(--on-solid) 52%, transparent); }
+.via { align-items: center; gap: 5px; padding-left: 4px; font-size: 11.5px; line-height: 1; white-space: nowrap; color: color-mix(in srgb, var(--on-solid) 52%, transparent); }
 .via .icon { width: 12px; height: 12px; }
