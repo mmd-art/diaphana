@@ -1,9 +1,9 @@
 // Sending a scan in is how a visit starts on the home screen (D-027, CONTRACTS.md "AI pre-read of a scan"): the
 // scan is dropped anywhere on the page, or chosen by a click on the drop zone; the sample visits are two small
-// glass buttons under it, with no sentence beside them (Vitor, 2026-11-29; D-031). There is no screen of its own
-// for a scan any more (captain, 2026-11-29): a knee goes straight to the profile, whose MRI card reads it
-// (stage/mriUpload.ts); a lumbar scan loads here, the body a cloud building up from the feet (mriLoading.ts),
-// then opens the spine's visit; an example opens its visit's profile at once.
+// glass buttons under it, with no sentence beside them (Vitor, 2026-11-29; D-031). A scan loads here for as long
+// as the read runs, the body a cloud building up from the feet under "Loading your scan" (mriLoading.ts); then a
+// knee opens the profile on what the reader returned and a lumbar scan the spine's visit (captain, 2026-11-29). A
+// read that did not go through says so on the same line, with a way to try again; an example opens at once.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "motion/react";
@@ -14,7 +14,7 @@ import { lumbarContext } from "../body3d/spine/entry";
 import { KNEE_SOFT } from "../stage/kneeLook";
 import type { ReportMark } from "./report";
 import { CLOUD, GIVE_UP_MS, MIN_MS, NOTHING_YET, readAnswer, rebuildAt, withStep, type Answer, type Loading } from "./mriLoading";
-import { isKneeFile, isScanFile, startConsultation, startExample, startUpload, type Example } from "./sentScan";
+import { isScanFile, startConsultation, startExample, type Example } from "./sentScan";
 import styles from "./MriSubmit.module.css";
 
 type Kind = "damaged" | "important";
@@ -123,9 +123,11 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
   const [over, setOver] = useState(false);
   // What is known of the scan on its way, or null when none is.
   const [loading, setLoading] = useState<Loading | null>(null);
+  // A read that did not go through: what to say on the loading line, and the file to send again.
+  const [failed, setFailed] = useState<{ message: string; file: File } | null>(null);
   const run = useRef<AbortController | null>(null);
   // The home screen's own words and menu step aside while a scan loads here (MriSubmit.module.css).
-  const standing = !!loading || opening;
+  const standing = !!loading || !!failed || opening;
   useEffect(() => {
     if (!standing) return;
     document.body.dataset.mriSent = "true";
@@ -164,14 +166,13 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
     // Never a second scan while one loads; and a file the readers do not take costs no wait.
     if (run.current) return;
     if (!isScanFile(file.name)) return setNote(FORMATS);
-    // A knee goes straight to the profile, where the MRI card reads it (captain, 2026-11-29).
-    if (isKneeFile(file.name) && startUpload(file)) return setNote("");
     const ctrl = new AbortController();
     run.current = ctrl;
     const mine = () => run.current === ctrl;
     const started = performance.now();
     let now: Loading = NOTHING_YET, shown = -1;
     setNote("");
+    setFailed(null);
     setLoading(now);
     // The body is held as a cloud that builds up from the feet: by the route's own steps when it tells them,
     // and otherwise by the time that has passed, which never brings it to the whole body. Reduced motion
@@ -205,10 +206,10 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
     const scan = answer.ok ? parseSent(answer.json, file.name) : null;
     run.current = null;
     if (!scan) {
-      // The body forms again as it was, the words and the drop zone come back, and the zone says what went wrong.
+      // The body forms again as it was, and the loading line says what went wrong, with a way to send it again.
       setLoading(null);
       onView(null);
-      setNote(busy ? "Too many scans right now, try again in a minute" : answer.ok ? "The scan could not be loaded." : answer.message);
+      setFailed({ message: busy ? "Too many scans right now, try again in a minute" : "Couldn't read this scan", file });
       return;
     }
     // Straight on to the visit: the lumbar spine has a visit of its own on the stage, opened by its address.
@@ -218,7 +219,7 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
     startConsultation(scan);
   }, [onView, reduced]);
   // The whole page takes the drop, so nobody has to aim; and a file let go beside the zone is never opened by the browser.
-  const idle = !loading && !opening;
+  const idle = !loading && !failed && !opening;
   useEffect(() => {
     if (!idle) return;
     let depth = 0;
@@ -243,7 +244,17 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
   const state: State = over ? "over" : note ? "error" : "idle";
 
   return createPortal(
-    opening ? null : loading ? (
+    opening ? null : failed ? (
+      <div className={styles.send}>
+        <div className={styles.slot}>
+          <Glass className={styles.status} role="status">
+            {failed.message}
+            <Pill tone="glass" className={styles.retry} onClick={() => void pick(failed.file)}>Try again</Pill>
+            <Pill tone="glass" className={styles.retry} onClick={() => setFailed(null)}>Back</Pill>
+          </Glass>
+        </div>
+      </div>
+    ) : loading ? (
       <div className={styles.send}>
         <div className={styles.slot}>
           {!reduced && loading.images.length > 0 && <SliceStack images={loading.images} />}

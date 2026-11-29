@@ -51,6 +51,9 @@
 /* While a scan loads: one quiet line of glass where the drop zone was. It says what is going on and is nothing to press. */
 .status { align-self: center; padding: 10px 16px; border-radius: var(--radius-pill); font-size: 14px; line-height: 1.3; color: var(--ink-80); font-variant-numeric: tabular-nums; cursor: default; animation: come var(--duration-slow) var(--ease-enter) backwards; }
 @keyframes come { from { opacity: 0; } }
+/* A read that did not go through: the same line, with Try again and Back beside the words */
+.status:has(.retry) { display: flex; align-items: center; gap: 10px; padding-right: 6px; cursor: auto; }
+.retry { flex: none; }
 
 /* The scan's pictures as a small stack of plates, over the line. The top plate goes to the back on every
    beat (MriSubmit.tsx): it slides out to the side, drops behind the others and comes to rest there. */

@@ -10,10 +10,8 @@ export type ProfilePhaseProps = {
   patient: Patient;
   /** The patient's scan, once its case file has loaded; null leaves the right side empty. */
   mri: MriCase | null;
-  /** The read inside the MRI card and what it returned (stage/mriUpload.ts). */
-  card?: Pick<MriCardProps, "reading" | "rows" | "foot">;
-  /** The scan is still being read: the visit waits for it. */
-  readingMri?: boolean;
+  /** What the reader returned, under the pictures (stage/mriUpload.ts). */
+  card?: Pick<MriCardProps, "rows" | "foot">;
   /** The pointer is on one of the problems, or has left them: the stage points at where it hurts. */
   onProblem?: (pointing: boolean) => void;
   onPrev: () => void;
@@ -25,9 +23,9 @@ const fact = (row: { label: string; value: string }, i: number) => ({ id: row.la
 
 // The Profile phase: what the doctor starts the visit with. On the left who the patient is and what they
 // came for, a few short rows (captain, 2026-11-28: a panel that stands at an angle reads badly when it is full
-// of text); on the right the patient's MRI: its pictures, the read of a scan sent in happening inside the card,
-// and what the reader returned (captain, 2026-11-29). The body shows what was found when the visit starts.
-export function ProfilePhase({ patient, mri, card, readingMri = false, onProblem, onPrev, onNext }: ProfilePhaseProps) {
+// of text); on the right the patient's MRI: its pictures and, for a scan sent in, what the reader returned
+// (captain, 2026-11-29). The body shows what was found when the visit starts.
+export function ProfilePhase({ patient, mri, card, onProblem, onPrev, onNext }: ProfilePhaseProps) {
   return (
     <div className={styles.phase}>
       <TopBar patient={patient} label="before the visit" back={{ label: "Change patient", onClick: onPrev }} />
@@ -52,7 +50,7 @@ export function ProfilePhase({ patient, mri, card, readingMri = false, onProblem
         )}
       </section>
       <Enter className={styles.bottom} order={3}>
-        <Pill tone="white" onClick={onNext} disabled={readingMri}>{readingMri ? "Reading MRI…" : "Start live visit"}</Pill>
+        <Pill tone="white" onClick={onNext}>Start live visit</Pill>
       </Enter>
     </div>
   );
