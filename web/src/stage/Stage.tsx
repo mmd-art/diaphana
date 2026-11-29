@@ -25,7 +25,7 @@ import { HomeLight } from "./HomeLight";
 import { JOINT, KNEE_SOFT } from "./kneeLook";
 import { LivePhase, type AnimState, type LivePart } from "./LivePhase";
 import { onConsultation, onExample } from "../live/sentScan";
-import { READ_BY_AI, flaggedFindings, readRows, reportRows, sentMri } from "./mriUpload";
+import { flaggedFindings, readRows, reportRows, sentMri } from "./mriUpload";
 import { loadMriCase, readMri, type MriCase, type MriRead } from "./mri";
 import type { SentScan } from "../live/MriSubmit";
 import { INITIAL, reduce, regionOpen } from "./machine";
@@ -1335,9 +1335,7 @@ export function Stage() {
             key="profile"
             patient={patient}
             mri={mri}
-            card={sent
-              ? { rows: readRows(sent), foot: READ_BY_AI }
-              : mriRead ? { rows: reportRows(mriRead), foot: mriRead.source === "gemini" ? READ_BY_AI : undefined } : undefined}
+            card={sent ? { rows: readRows(sent) } : mriRead ? { rows: reportRows(mriRead) } : undefined}
             onProblem={setNudge}
             onPrev={() => step("prev")}
             onNext={() => step("next")}

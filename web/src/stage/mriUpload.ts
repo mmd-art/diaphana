@@ -1,6 +1,6 @@
 // A knee scan dropped on the home screen loads there, the body a cloud until the read is back (live/MriSubmit.tsx),
-// and the profile opens on what the reader returned (captain, 2026-11-29): its pictures, one row per structure and
-// the quiet line that a model read it. Only what the route returns is shown; nothing here reads a scan.
+// and the profile opens on what the reader returned (captain, 2026-11-29): its pictures and one row per structure
+// (no line under them that a model read it: captain, 2026-11-29, D-031). Only what the route returns is shown; nothing here reads a scan.
 import type { SentScan } from "../live/MriSubmit";
 import type { GlassListRow } from "../kit";
 import type { MriCase, MriRead } from "./mri";
@@ -31,6 +31,3 @@ export function flaggedFindings(scan: SentScan): Finding[] {
 export function reportRows(read: MriRead): GlassListRow[] {
   return read.findings.map((f, i) => ({ id: f.id, label: f.label, note: f.note || (f.kind === "damaged" ? "damaged" : ""), apart: i > 0 }));
 }
-
-/** The quiet line at the foot of the card: only where a model did the read. */
-export const READ_BY_AI = "Read by AI · the doctor confirms";
