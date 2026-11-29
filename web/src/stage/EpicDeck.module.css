@@ -126,7 +126,9 @@
 
 /* The foot of the sheet: the way on and back, on the right */
 .foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex: none; min-height: 62px; margin-top: 8px; }
-.gap { flex: 1; }
+/* The slide's sources: their chips at the foot's left, there when the slide is drawn, clear of the way on */
+.read { flex: 1; min-width: 0; align-self: center; opacity: 0; transition: opacity var(--duration-slow) var(--ease); }
+.read[data-on] { opacity: 1; }
 .nav { display: flex; align-items: center; gap: 8px; flex: none; height: 44px; }
 /* Next's place is kept while it is not there, so Back does not jump when it comes */
 .nav { min-width: 168px; justify-content: flex-start; }
@@ -152,25 +154,39 @@
   .ghosts, .scribble { display: none; }
 }
 
-/* The overview: every presentation a row under its name, its slides small papers numbered from 1. The rows
-   stand together in the middle of the stage and wrap, so nothing is cut off; how wide a slide is drawn is
-   set from the window (EpicDeck.tsx, thumbWidth). */
-.overview {
+/* The overview: a canvas under the top bar, out to the window's sides and foot, that takes every pointer and
+   wheel over it (EpicDeck.tsx, DeckOverview). The slides lie on it, every presentation a row under its name, at
+   a fixed size; the canvas is moved and zoomed, not the slides. */
+.canvas {
   --board-paper: color-mix(in srgb, var(--pill-white) 95%, var(--field));
   --board-ink: var(--on-solid);
   --board-soft: color-mix(in srgb, var(--on-solid) 62%, transparent);
   --board-dot: color-mix(in srgb, var(--accent) 26%, transparent);
-  --thumb: 176px; --thumb-scale: .2316;
-  position: absolute; inset: 0; z-index: 3; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 26px 36px; box-sizing: border-box; margin: 0; padding: 0 24px 60px; list-style: none; pointer-events: none;
+  position: absolute; z-index: 3; top: var(--space-3); right: calc(-1 * var(--page-pad)); bottom: -56px; left: calc(-1 * var(--page-pad));
+  overflow: hidden; pointer-events: auto; touch-action: none; overscroll-behavior: contain; cursor: grab; user-select: none;
+  /* Slides moved up under the top bar fade out before its edge instead of being cut there */
+  mask-image: linear-gradient(to bottom, transparent 0, #000 28px);
 }
+.canvas[data-dragging] { cursor: grabbing; }
+.overview {
+  --thumb: 220px; --thumb-scale: .2895; --per-row: 5;
+  position: absolute; left: 0; top: 0; transform-origin: 0 0; display: flex; flex-direction: column; align-items: flex-start; gap: 34px;
+  width: calc(var(--per-row) * var(--thumb) + (var(--per-row) - 1) * 12px); box-sizing: content-box; margin: 0; padding: 0; list-style: none;
+}
+.overview[data-glide] { transition: transform 260ms var(--ease-enter); }
+/* The zoom, in one small glass pill on the canvas's lower right */
+.zoom { position: absolute; right: calc(var(--page-pad) + 4px); bottom: 24px; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--pill-white) 82%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent), 0 10px 28px rgba(50, 36, 130, .18); backdrop-filter: blur(12px); cursor: default; }
+.zoom button { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--on-solid); cursor: pointer; transition: background-color var(--duration-fast) var(--ease); }
+.zoom button:disabled { opacity: .35; cursor: default; }
+.zoom button:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) { .zoom button:not(:disabled):hover { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); } }
+.zoomValue { min-width: 44px; font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; text-align: center; color: var(--board-soft); }
+@media (prefers-reduced-motion: reduce) { .overview[data-glide] { transition: none; } }
 .chapter { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 100%; }
 .chapterName { margin: 0; padding: 5px 11px 6px; border-radius: 9px; background: color-mix(in srgb, var(--on-solid) 90%, var(--accent)); font-family: var(--font-sans); font-size: 14px; font-weight: var(--weight-regular); line-height: 1.2; color: var(--live-ink); max-width: 100%; box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slips { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding: 0; list-style: none; }
-/* The pages a presentation's sentences were checked against: one quiet line of names under its slides */
-.sources { display: flex; flex-wrap: wrap; gap: 2px 14px; max-width: 100%; margin: -2px 0 0; padding: 0 2px; list-style: none; font-family: var(--font-sans); font-size: 12px; line-height: 1.4; pointer-events: auto; }
-.sources a { color: color-mix(in srgb, var(--on-solid) 58%, transparent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--on-solid) 22%, transparent); text-underline-offset: 3px; }
-.sources a:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 3px; }
-@media (hover: hover) and (pointer: fine) { .sources a:hover { color: var(--accent); text-decoration-color: currentColor; } }
+/* The pages a presentation's sentences were checked against: their chips under its slides (SourceChips.tsx) */
+.sources { max-width: 100%; }
 /* A slide of the overview takes the pointer itself: the overview round it lets it through to nothing.
    Under the pointer it catches the shared light (styles/light.css), lifts a little and its edge and number
    turn violet, so it is plain which slide a click opens; the slide that is up wears that edge all the time. */

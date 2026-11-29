@@ -248,3 +248,21 @@ test("the PIN and SMS must pass in one browser, and only its rotated session ope
   wait(3_600_000);
   assert.equal(isUnlocked(visitId, { headers: { cookie: verified.cookie } }), false);
 }));
+
+test("SMS and visit creation budgets apply across visits before paid sends", onFakeClock(async () => {
+  wait(7_200_001);
+  const before = calls.length;
+  for (let i = 0; i < 24; i++) {
+    const visitId = await newVisit();
+    assert.equal((await api("/api/verify/start", { visitId })).status, 200);
+  }
+  const visitId = await newVisit();
+  const blocked = await api("/api/verify/start", { visitId });
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.body.error.code, "verify_rate_limited");
+  assert.equal(calls.length - before, 24);
+  for (let i = 25; i < 40; i++) assert.ok(await newVisit());
+  assert.equal((await api("/api/visits", { phone: `+49 ${phone++}` })).status, 429);
+  wait(600_001);
+  assert.equal((await api("/api/verify/start", { visitId })).status, 200);
+}));

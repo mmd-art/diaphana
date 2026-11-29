@@ -2,6 +2,7 @@
 // Visits live in memory; a copy goes to ClickHouse for the doctor's view (events.mjs).
 import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { send, readJson } from "../lib/http.mjs";
+import { budget, caller } from "./mri_budget.mjs";
 import { storeVisit } from "./events.mjs";
 import { sampleTakeHomeEnabled, stageAccessFor } from "./takehome.mjs";
 
@@ -16,6 +17,9 @@ const visits = new Map();
 export const forgetVisit = (visitId) => visits.delete(visitId);
 const MAX_VISITS = 500, MAX_CODE_TRIES = 5, RESEND_WAIT_MS = 30_000, SETTLE_MS = 10_000;
 const COOKIE_SECONDS = 3600;
+const visitCreationsOver = budget(40);
+const smsSendsOver = budget(24);
+const tooManyRequests = (res) => send(res, 429, { error: { code: "verify_rate_limited", message: "Too many verification requests from this network. Try again in a few minutes." } });
 
 // Wrong PINs and wrong SMS codes are also counted for the address they come from, over all visits (captain,
 // 2026-11-29): the count of a visit alone lets one address try a few codes on each of many visits. After
@@ -55,7 +59,7 @@ const newGate = (accessPin, sample = false) => ({ accessPin, sample, pinTries: 0
 
 function remember(visitId, visit, phone, gate) {
   if (visits.size >= MAX_VISITS) visits.delete(visits.keys().next().value);
-  const entry = { visit, phone, requestId: "", verified: false, tries: 0, sentAt: 0, gate };
+  const entry = { visit, phone, requestId: "", verified: false, tries: 0, sentAt: 0, sending: false, gate };
   visits.set(visitId, entry);
   return entry;
 }
@@ -106,6 +110,7 @@ async function createVisit(req, res) {
   try { body = await readJson(req, 600_000); } catch (e) { return send(res, 400, { error: { code: "bad_request", message: e.message } }); }
   const phone = normalizePhone(body.phone);
   if (!phone) return send(res, 400, { error: { code: "bad_phone", message: "Enter the mobile number with its country code." } });
+  if (visitCreationsOver(caller(req))) return tooManyRequests(res);
   const text = (v, max) => String(v ?? "").slice(0, max);
   const visit = {
     patientName: text(body.patientName, 80), diagnosis: text(body.diagnosis, 200), level: text(body.level, 12),
@@ -148,6 +153,9 @@ async function verifyStart(req, res) {
   }
   if (!vonageAuth()) return send(res, 503, { error: { code: "no_key", message: "Vonage keys are not set on the server." } });
   if (Date.now() - entry.sentAt < RESEND_WAIT_MS) return send(res, 429, { error: { code: "too_soon", message: "A code was just sent. Wait half a minute before sending another." } });
+  if (entry.sending) return send(res, 409, { error: { code: "verify_busy", message: "Verification is in progress. Try again in a moment." } });
+  if (smsSendsOver(caller(req))) return tooManyRequests(res);
+  entry.sending = true;
   if (gate) gate.busy = true;
   try {
     // Vonage refuses a second code to the same number while one is open, so a resend cancels the old one first.
@@ -168,7 +176,7 @@ async function verifyStart(req, res) {
     }
     send(res, 200, { sent: true });
   } catch { send(res, 504, { error: { code: "timeout", message: "The text message service did not answer." } }); }
-  finally { if (gate) gate.busy = false; }
+  finally { entry.sending = false; if (gate) gate.busy = false; }
 }
 
 // POST /api/verify/check  { visitId, code }  ->  { ok: true, visit } | { ok: false }

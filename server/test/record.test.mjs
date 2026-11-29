@@ -1,4 +1,4 @@
-import { test, before, after } from "node:test";
+import { test, before, after, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import http from "node:http";
@@ -24,6 +24,9 @@ const SAVED = {
 const DATA = new URL("../../data/", import.meta.url), RECORDS = new URL("records/", DATA);
 const hadData = existsSync(DATA), hadRecords = existsSync(RECORDS), written = [];
 let vonage, app, phone = 1527650000;
+let clock = Date.now();
+beforeEach(() => { mock.timers.enable({ apis: ["Date"], now: clock += 600_001 }); });
+afterEach(() => mock.timers.reset());
 
 before(async () => {
   // A Vonage Verify that passes every code, so a test can unlock a visit through the real visits routes.

@@ -3,6 +3,7 @@
 // POST /api/speak       { text, level? }  ->  audio/wav
 // The key stays on the server. Docs: docs.gradium.ai (speech/asr and speech/tts REST endpoints).
 import { send, readJson } from "../lib/http.mjs";
+import { budget, caller } from "./mri_budget.mjs";
 
 const BASE = "https://api.gradium.ai/api";
 const key = () => process.env.GRADIUM_API_KEY || "";
@@ -11,6 +12,10 @@ const voice = () => process.env.GRADIUM_VOICE_ID || "Bla6SbVMczYnOhfK";
 const SAMPLE_RATE = 24_000;
 const MAX_AUDIO = SAMPLE_RATE * 2 * 15;
 const MAX_TTS_CHARS = 1500;        // Gradium's free plan caps one TTS session at 1,500 characters
+// Transcription can send many short phrases during a visit. Keep its allowance separate from read-aloud.
+const transcriptionsOver = budget(240);
+const readingsOver = budget(120);
+const TOO_MANY = { error: { code: "too_many_voice_requests", message: "Too many voice requests from this address. Try again in a few minutes." } };
 
 function readBody(req, limit) {
   return new Promise((resolve, reject) => {
@@ -52,6 +57,7 @@ async function transcribe(req, res) {
   try { audio = await readBody(req, MAX_AUDIO); } catch { return send(res, 413, { error: { code: "too_large", message: "Send at most 15 seconds of audio." } }); }
   if (audio.length % 2) audio = audio.subarray(0, audio.length - 1);
   if (audio.length < 4800) return send(res, 200, { text: "" }); // under 0.1 s: nothing to hear
+  if (transcriptionsOver(caller(req))) return send(res, 429, TOO_MANY);
   // Gradium dropped short questions sent as raw PCM. The same samples in WAV transcribed correctly.
   const q = new URLSearchParams({ input_format: "wav", json_config: JSON.stringify({ language: "en" }) });
   try {
@@ -79,6 +85,7 @@ async function speak(req, res) {
   try { body = await readJson(req); } catch (e) { return send(res, 400, { error: { code: "bad_request", message: e.message } }); }
   const text = String(body.text || "").trim().slice(0, MAX_TTS_CHARS);
   if (!text) return send(res, 400, { error: { code: "bad_request", message: "text is empty." } });
+  if (readingsOver(caller(req))) return send(res, 429, TOO_MANY);
   try {
     const r = await fetch(`${BASE}/speech/tts`, {
       method: "POST",

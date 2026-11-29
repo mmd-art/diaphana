@@ -15,10 +15,11 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
-    // The API lives in server/server.mjs on 8787; proxying keeps the browser same-origin in dev.
+    // The API lives in server/server.mjs on 8787; proxying keeps the browser same-origin in dev. A second
+    // checkout on the same machine runs its own server on a spare port and names it in STAGE_API.
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8787',
+        target: process.env.STAGE_API ?? 'http://127.0.0.1:8787',
         changeOrigin: true,
       },
     },

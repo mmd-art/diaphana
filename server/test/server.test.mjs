@@ -32,7 +32,7 @@ function raw(port, line) {
 
 before(async () => {
   const port = await freePort();
-  child = spawn(process.execPath, [path.join(ROOT, "server", "server.mjs")], { env: { ...blankKeys(), F13_OPERATOR_TOKEN: "", PORT: String(port), HOST: "127.0.0.1" }, stdio: "ignore" });
+  child = spawn(process.execPath, [path.join(ROOT, "server", "server.mjs")], { env: { ...blankKeys(), F13_OPERATOR_TOKEN: "", ENABLE_LEGACY_PAGES: "", PORT: String(port), HOST: "127.0.0.1" }, stdio: "ignore" });
   base = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 50; i++) {
     try { if ((await fetch(`${base}/api/health`)).ok) return; } catch {}
@@ -55,7 +55,7 @@ test("the main server disables new F13 drawings without an operator credential",
 
 test("a malformed escape in the path is a 400 and the server keeps answering (AI pentest finding)", async () => {
   assert.equal((await fetch(`${base}/%E0%A4%A`)).status, 400);
-  assert.equal((await fetch(`${base}/live/%ZZ`)).status, 400);
+  assert.equal((await fetch(`${base}/atlas/%ZZ`)).status, 400);
   assert.equal((await fetch(`${base}/api/health`)).status, 200);
 });
 
@@ -66,4 +66,11 @@ test("a request URL that cannot be parsed is a 500, not a crash", async () => {
 
 test("an encoded path traversal is still refused", async () => {
   assert.equal((await fetch(`${base}/%2e%2e%2f%2e%2e%2fpackage.json`)).status, 403);
+});
+
+test("the main server hides standalone legacy pages by default", async () => {
+  for (const path of ["/live", "/body3d/", "/patient/", "/prototype/index.html"]) {
+    assert.equal((await fetch(base + path, { redirect: "manual" })).status, 404);
+  }
+  assert.equal((await fetch(base + "/", { redirect: "manual" })).status, 200);
 });
