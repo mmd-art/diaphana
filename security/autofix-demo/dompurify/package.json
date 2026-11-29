@@ -1,0 +1,9 @@
+{
+  "name": "aikido-autofix-demo-dompurify",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Intentionally vulnerable dependency manifest for an isolated Aikido AutoFix demonstration. No application imports or runtime.",
+  "dependencies": {
+    "dompurify": "3.1.0"
+  }
+}
