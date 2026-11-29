@@ -65,7 +65,7 @@ highlight(meshIds: string[]): void      // isolate and colour red
 ```
 
 ```json
-{ "visitId": "", "link": "" }
+{ "visitId": "", "doctorToken": "" }
 ```
 
 ## Phone code (Vonage)
@@ -78,17 +78,17 @@ The visit is never returned before the code is checked.
 
 ## What the patient explored (ClickHouse)
 
-`POST /api/events` with `{ "visitId": "", "type": "tap", "detail": "left-atrium" }`.
+`POST /api/events` with `{ "visitId": "", "type": "tap", "detail": "anterior_cruciate_ligament" }`.
 
 `type` is one of `open`, `tap`, `why`, `simpler`, `next`, `listen`, `back`.
 
 `POST /api/events` answers `202 { "ok": true }` at once and writes in the background, so a sleeping ClickHouse never holds up the patient.
 
-Only a visit whose phone code has passed can take events, plus the app's sample visit (`visitId` `sample`), which has no code; any other `visitId` gets `403 { "error": { "code": "locked" } }` and nothing is written.
+Stage take-homes send an `open` when the verified patient loads the saved visit and a `tap` when they select a known anatomy part. Both require the verified browser session and `STAGE_TAKEHOME_2FA=1`. The fixed-code stage never sends events. The standalone patient route keeps its existing event types and the explicit `sample` fixture.
 
-`GET /api/events?visitId=` returns `[{ "type": "", "detail": "", "at": "2026-11-28T16:06:34.710Z" }]` in time order for the doctor. (The server matches exact paths only, so the visit id goes in the query, not the path.)
+`GET /api/events?visitId=` requires the matching doctor's bearer token and returns up to 200 recent events in time order as `[{ "type": "", "detail": "", "at": "2026-11-28T16:06:34.710Z" }]`. For a new stage visit, the original browser derives an activity-only token from the server-issued write token, bound to the visit ID. The doctor can revisit the activity link in that browser. The patient code and verified patient session do not grant read access.
 
-The phone number and the patient's name are not stored in ClickHouse.
+Analytics event details hold only recognised anatomy IDs or fixed reading levels. Question text is dropped on write and filtered when reading older rows.
 
 ## Trusted sources (Tavily)
 

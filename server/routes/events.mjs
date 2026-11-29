@@ -1,11 +1,16 @@
 // Visits and the patient's taps, stored in ClickHouse over its HTTP interface (D-020). Shapes: docs/CONTRACTS.md.
 // The patient's app posts taps fire and forget, so POST answers at once and the write runs in the background.
+import { readFileSync } from "node:fs";
 import { send, readJson } from "../lib/http.mjs";
-import { isUnlocked } from "./visits.mjs";
+import { ownsTakeHomeActivity, sampleTakeHomeEnabled, stageAccessFor } from "./takehome.mjs";
+import { isUnlocked, ownsVisit } from "./visits.mjs";
 
 const TYPES = new Set(["open", "tap", "why", "simpler", "next", "listen", "back"]);
 const VISIT_ID = /^[\w-]{1,64}$/;
-// The app's "Open the sample visit" link has no phone code and posts its taps as this id; the doctor's view of it should still fill.
+const PART_IDS = new Set(["body", "knee"].flatMap((pack) =>
+  JSON.parse(readFileSync(new URL(`../../frontend/public/anatomy/${pack}.manifest.json`, import.meta.url), "utf8"))
+    .map(({ id }) => id.replaceAll("-", "_"))));
+const LEVELS = new Set(["kid", "adult", "senior"]);
 const SAMPLE_VISIT = "sample";
 // The trial service idles and takes about a minute to wake on the first call.
 const TIMEOUT_MS = 90_000;
@@ -95,16 +100,33 @@ export function storeVisit(visitId, visit) {
   return write("visits", { visit_id: visitId, created_at: now(), diagnosis: visit.diagnosis, level: visit.level, marked: visit.marked });
 }
 
+function eventDetail(type, detail) {
+  if (typeof detail !== "string") return "";
+  if (type === "tap" && PART_IDS.has(detail.replaceAll("-", "_"))) return detail;
+  if (type === "simpler" && LEVELS.has(detail)) return detail;
+  return "";
+}
+
 // POST /api/events  { visitId, type, detail }  ->  202 { ok: true }
 async function postEvent(req, res) {
   if (!configured()) return send(res, 503, { error: { code: "no_key", message: "ClickHouse is not set up on the server." } });
   let body;
   try { body = await readJson(req); } catch (e) { return send(res, 400, { error: { code: "bad_request", message: e.message } }); }
+  body ??= {};
   const visitId = String(body.visitId || "");
   if (!VISIT_ID.test(visitId)) return send(res, 400, { error: { code: "bad_visit", message: "visitId is missing or malformed." } });
   if (!TYPES.has(body.type)) return send(res, 400, { error: { code: "bad_type", message: `type is one of ${[...TYPES].join(", ")}.` } });
   if (visitId !== SAMPLE_VISIT && !isUnlocked(visitId, req)) return send(res, 403, { error: { code: "locked", message: "Open the visit with the code from the text message first." } });
-  write("visit_events", { visit_id: visitId, at: now(), type: body.type, detail: String(body.detail ?? "").slice(0, 200) });
+  const detail = eventDetail(body.type, body.detail);
+  if (visitId.startsWith("stage-")) {
+    if (sampleTakeHomeEnabled() || stageAccessFor(visitId)?.mode !== "sms") {
+      return send(res, 403, { error: { code: "activity_disabled", message: "Visit activity is available for SMS take-homes." } });
+    }
+    if (body.type !== "open" && (body.type !== "tap" || !detail)) {
+      return send(res, 400, { error: { code: "bad_event", message: "Visit activity records opens and known anatomy taps." } });
+    }
+  }
+  write("visit_events", { visit_id: visitId, at: now(), type: body.type, detail });
   send(res, 202, { ok: true });
 }
 
@@ -113,13 +135,17 @@ async function listEvents(req, res) {
   if (!configured()) return send(res, 503, { error: { code: "no_key", message: "ClickHouse is not set up on the server." } });
   const visitId = new URL(req.url, "http://localhost").searchParams.get("visitId") || "";
   if (!VISIT_ID.test(visitId)) return send(res, 400, { error: { code: "bad_visit", message: "visitId is missing or malformed." } });
+  const token = req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
+  if (!token || !(ownsVisit(visitId, token) || ownsTakeHomeActivity(visitId, token))) {
+    return send(res, 403, { error: { code: "locked", message: "The doctor's visit token is required." } });
+  }
   try {
     await flush();
     await ensureReady();
     const text = await query(
-      "SELECT type, detail, toUnixTimestamp64Milli(at) AS ms FROM visit_events WHERE visit_id = {v:String} ORDER BY at FORMAT JSON",
+      "SELECT type, detail, toUnixTimestamp64Milli(at) AS ms FROM visit_events WHERE visit_id = {v:String} ORDER BY at DESC LIMIT 200 FORMAT JSON",
       { params: { v: visitId } });
-    send(res, 200, JSON.parse(text).data.map((e) => ({ type: e.type, detail: e.detail, at: new Date(Number(e.ms)).toISOString() })));
+    send(res, 200, JSON.parse(text).data.reverse().map((e) => ({ type: e.type, detail: eventDetail(e.type, e.detail), at: new Date(Number(e.ms)).toISOString() })));
   } catch (e) {
     const timeout = e.name === "TimeoutError";
     send(res, timeout ? 504 : 502, { error: { code: timeout ? "timeout" : "clickhouse_error", message: "The visit's events could not be read." } });

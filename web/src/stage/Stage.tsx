@@ -39,6 +39,7 @@ import { ACL, BETWEEN_SECONDS, followsTopic, SHOT_SECONDS, timelineAt, angleFor,
 import { entryFor } from "./library";
 import { KNEE_LOOK, bodyHidden, kneeShown, type Layers } from "./kneeLayers";
 import { addressWith, openTakeHome, saveTakeHome, startTakeHome, visitInAddress, type TakeHome } from "./takeHome";
+import { recordVisitActivity, rememberVisitActivity } from "./activity";
 import { useSummary } from "./useSummary";
 import { VisitMenu } from "./VisitMenu";
 import { VoiceBand } from "./VoiceBand";
@@ -109,13 +110,17 @@ export function Stage() {
     if (!("error" in saved) && saved.writeToken) writeToken.current = saved.writeToken;
     return saved;
   };
+  const activityVisit = useRef<string | null>(null);
   // Whether this server hands a visit over with a visit PIN and an SMS code (STAGE_TAKEHOME_2FA=1). It says so
   // itself; until it has, and on any server that does not, the hand-over is the stage's own with the fixed code.
   const [twoFactor, setTwoFactor] = useState(false);
+  const [clickhouse, setClickhouse] = useState(false);
   useEffect(() => {
     const ctrl = new AbortController();
-    void fetch("/api/health", { signal: ctrl.signal }).then((r) => (r.ok ? r.json() : null)).then((h: { sampleTakeHome?: boolean } | null) => {
-      if (!ctrl.signal.aborted) setTwoFactor(h?.sampleTakeHome === false);
+    void fetch("/api/health", { signal: ctrl.signal }).then((r) => (r.ok ? r.json() : null)).then((h: { sampleTakeHome?: boolean; clickhouse?: boolean } | null) => {
+      if (ctrl.signal.aborted) return;
+      setTwoFactor(h?.sampleTakeHome === false);
+      setClickhouse(h?.clickhouse === true);
     }).catch(() => undefined);
     return () => ctrl.abort();
   }, []);
@@ -920,6 +925,7 @@ export function Stage() {
   }, [board, kneeAct, shownVisit, demo, modelOn]);
 
   const leave = () => {
+    activityVisit.current = null;
     speech.stop();
     stopSample();
     setApart(0);
@@ -975,12 +981,18 @@ export function Stage() {
   };
   const prepareTakeHome = async (phone: string) => {
     if (!handover.current) return { error: "Finish the visit before sharing it." };
-    return save(sampleHandover ? { sample: true } : { phone });
+    const saved = await save(sampleHandover ? { sample: true } : { phone });
+    if ("error" in saved || sampleHandover || !clickhouse || !writeToken.current) return saved;
+    return { ...saved, activityLink: await rememberVisitActivity(visitId, writeToken.current) };
   };
   const openFromAddress = useCallback(async (signal?: AbortSignal): Promise<string | null> => {
     const opened = await openTakeHome<Turn>(visitId, signal);
     if (signal?.aborted) return null;
     if ("error" in opened) return opened.error;
+    if (twoFactor && clickhouse && fromAddress && activityVisit.current !== visitId) {
+      activityVisit.current = visitId;
+      recordVisitActivity(visitId);
+    }
     const t = opened.takeHome;
     setVisit(t.visit);
     setRoute(t.route);
@@ -993,7 +1005,7 @@ export function Stage() {
     setAddress(visitId);
     dispatch({ type: "next" });
     return null;
-  }, [pick, setAddress, visitId]);
+  }, [clickhouse, fromAddress, pick, setAddress, twoFactor, visitId]);
   // The fixed code typed on the patient's own device: the server checks it and then hands the take-home back.
   const openWithCode = async (typed: string): Promise<string | null> => {
     const started = await startTakeHome(visitId, typed);
@@ -1260,7 +1272,10 @@ export function Stage() {
           if (phase === "live" && p && (p.pack === "knee" || region?.bodyParts.includes(p.id))) setKneeOpen(true);
           if (p) taps.emit(p.id, p.label);
           // In the take-home a tap on a structure writes the question about it into the ask box; the patient sends it.
-          if (p && phase === "report") setDraft(whatIs(p.label));
+          if (p && phase === "report") {
+            setDraft(whatIs(p.label));
+            if (activityVisit.current === visitId) recordVisitActivity(visitId, p.id);
+          }
         }}
         onHover={setHover}
       />

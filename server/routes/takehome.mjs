@@ -71,6 +71,13 @@ export function stageAccessFor(visitId) {
   return { mode: entry.mode, accessPin: entry.accessPin, phone: entry.phone };
 }
 
+export function ownsTakeHomeActivity(visitId, token) {
+  if (sampleTakeHomeEnabled() || !TOKEN.test(token)) return false;
+  const entry = load(visitId);
+  if (entry?.mode !== "sms" || !TOKEN.test(entry.writeTokenHash ?? "")) return false;
+  return sameText(sha(`diaphana:visit-activity:v1:${visitId}:${entry.writeTokenHash}`), token);
+}
+
 const bad = (res, message) => send(res, 400, { error: { code: "bad_request", message } });
 const locked = (res) => send(res, 403, { error: { code: "locked", message: "Open this visit with the PIN from your doctor first." } });
 const saveLocked = (res) => send(res, 403, { error: { code: "locked", message: "Only the doctor's original session can save this visit again." } });

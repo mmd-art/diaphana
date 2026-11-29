@@ -100,7 +100,7 @@ export function visitCookie(req, visitId) {
   return /^[a-f0-9]{64}$/.test(token ?? "") ? `${cookieName(visitId)}=${token}` : "";
 }
 
-// POST /api/visits  { patientName, phone, diagnosis, level, marked }  ->  { visitId }
+// POST /api/visits  { patientName, phone, diagnosis, level, marked }  ->  { visitId, doctorToken }
 async function createVisit(req, res) {
   let body;
   try { body = await readJson(req, 600_000); } catch (e) { return send(res, 400, { error: { code: "bad_request", message: e.message } }); }
@@ -113,9 +113,11 @@ async function createVisit(req, res) {
   };
   const visitId = randomBytes(12).toString("hex");
   const accessPin = body.requirePin === true ? String(randomInt(1_000_000)).padStart(6, "0") : "";
-  remember(visitId, visit, phone, accessPin ? newGate(accessPin) : null);
+  const doctorToken = randomBytes(32).toString("hex");
+  const entry = remember(visitId, visit, phone, accessPin ? newGate(accessPin) : null);
+  entry.doctorToken = doctorToken;
   storeVisit(visitId, visit);
-  send(res, 200, accessPin ? { visitId, accessPin } : { visitId });
+  send(res, 200, { visitId, doctorToken, ...(accessPin ? { accessPin } : {}) });
 }
 
 // POST /api/verify/start  { visitId }  ->  { sent: true }   (Vonage texts the code)
@@ -222,6 +224,11 @@ export function isUnlocked(visitId, req) {
   const { gate } = entry;
   if (gate?.sample && !sampleTakeHomeEnabled()) return false;
   return !gate || (Date.now() < gate.sessionUntil && browserToken(req, visitId) === gate.session);
+}
+
+export function ownsVisit(visitId, token) {
+  const expected = visits.get(visitId)?.doctorToken;
+  return Boolean(expected && /^[0-9a-f]{64}$/.test(token) && timingSafeEqual(Buffer.from(expected), Buffer.from(token)));
 }
 
 export const routes = { "POST /api/visits": createVisit, "POST /api/verify/start": verifyStart, "POST /api/verify/check": verifyCheck };

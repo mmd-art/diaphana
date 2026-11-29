@@ -21,7 +21,7 @@ export type VerifiedOpenPhaseProps = {
   onBack: (saved: boolean) => void;
   onSamplePreview: () => void;
   onLoad: (signal?: AbortSignal) => Promise<string | null>;
-  onSave: (phone: string) => Promise<{ accessPin: string } | { error: string }>;
+  onSave: (phone: string) => Promise<{ accessPin: string; activityLink?: string | null } | { error: string }>;
 };
 
 const spaced = (code: string) => code.replace(/^(\d{3})(\d+)$/, "$1 $2");
@@ -31,6 +31,7 @@ export function VerifiedOpenPhase({ patient, visitId, sample, patientFirst, onBa
   const [side, setSide] = useState<"doctor" | "pin" | "sms">(patientFirst ? "pin" : "doctor");
   const [phone, setPhone] = useState("");
   const [accessPin, setAccessPin] = useState("");
+  const [activityLink, setActivityLink] = useState<string | null>(null);
   const [submittedPin, setSubmittedPin] = useState("");
   const [typed, setTyped] = useState("");
   const [message, setMessage] = useState("");
@@ -70,7 +71,10 @@ export function VerifiedOpenPhase({ patient, visitId, sample, patientFirst, onBa
     setMessage("");
     const saved = await onSave(phone);
     if ("error" in saved) setMessage(saved.error);
-    else setAccessPin(saved.accessPin);
+    else {
+      setAccessPin(saved.accessPin);
+      setActivityLink(saved.activityLink ?? null);
+    }
     setBusy(false);
   };
 
@@ -154,6 +158,7 @@ export function VerifiedOpenPhase({ patient, visitId, sample, patientFirst, onBa
                     <>
                       <input className={open.input} aria-label="Patient visit link" value={address} readOnly onFocus={(event) => event.currentTarget.select()} />
                       <Pill className={open.action} onClick={() => void copyLink()}>{copied ? "Link copied" : "Copy patient link"}</Pill>
+                      {activityLink && <a className={open.text} href={activityLink} target="_blank" rel="noopener">View visit activity</a>}
                     </>
                   ) : sampleSharing && <Pill className={open.action} type="submit" disabled={busy}>{busy ? "Saving..." : "Create sample link"}</Pill>}
                   <Pill tone="glass" className={open.action} disabled={busy} onClick={() => void preview()}>{sample ? "Open sample here" : "Open here as patient"}</Pill>

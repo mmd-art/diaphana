@@ -1,0 +1,21 @@
+.page {
+  min-height: 100dvh;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  padding: var(--space-6) var(--space-4);
+}
+
+.card {
+  width: min(100%, 640px);
+  padding: var(--space-5);
+  border-radius: var(--glass-radius);
+  background: var(--soft-fill);
+  color: var(--soft-ink);
+  box-shadow: inset 0 0 0 1px var(--soft-edge), var(--glass-shadow-panel);
+}
+
+.card a { color: inherit; }
+.events { list-style: none; margin: 0 0 var(--space-4); padding: 0; }
+.events li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) 0; border-bottom: 1px solid var(--soft-edge); }
+.events time { color: var(--soft-ink-80); }

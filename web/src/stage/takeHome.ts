@@ -23,8 +23,8 @@ export interface TakeHome<Turn = unknown> {
 const VISIT_ID = /^stage-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The visit the address asks for, or null when it asks for none (or for something that is not a visit). */
-export function visitInAddress(search: string): string | null {
-  const id = new URLSearchParams(search).get("visit");
+export function visitInAddress(search: string, parameter: "visit" | "activity" = "visit"): string | null {
+  const id = new URLSearchParams(search).get(parameter);
   return id && VISIT_ID.test(id) ? id : null;
 }
 
