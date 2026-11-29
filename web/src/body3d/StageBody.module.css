@@ -1,4 +1,17 @@
 .host { position: relative; overflow: hidden; }
+.host[data-head-backdrop] {
+  /* Follow the home camera's body fill so the tint stays behind the head on short screens. */
+  background-image: radial-gradient(
+    ellipse clamp(105px, 14vw, 190px) var(--head-backdrop-depth, 22%) at 50% calc(55% - var(--body-fill, .72) * 50%),
+    color-mix(in srgb, var(--accent) 41%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 19%, transparent) 48%,
+    transparent 100%
+  );
+}
+/* The mobile canvas starts below the headline, so the tint needs to reach zero at its top edge. */
+@media (max-width: 900px) {
+  .host[data-head-backdrop] { --head-backdrop-depth: 10%; }
+}
 .canvas { display: block; width: 100%; height: 100%; }
 .note {
   position: absolute;

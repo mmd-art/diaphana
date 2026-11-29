@@ -365,7 +365,7 @@ function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, region 
   if (!webgl) return <div className={cls}><p className={styles.note}>This browser cannot show the 3D body.</p></div>;
 
   return (
-    <div ref={hostRef} className={cls}>
+    <div ref={hostRef} className={cls} data-head-backdrop={atHome && assemble === null && !region || undefined}>
       <canvas ref={canvasRef} className={styles.canvas} aria-label="The human body in 3D. Drag to turn it, pinch or scroll to zoom, tap a structure to see its name." role="img" />
       <div ref={anchorsRef} className={styles.anchors}>
         {anchors?.map((a) => (
