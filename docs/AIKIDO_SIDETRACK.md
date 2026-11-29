@@ -205,3 +205,7 @@ The legacy record writer now requires a separate server-configured token. Readin
 Artem's voice budget was on his review branch when checked. The legacy mounts still serve existing entry points and require owner confirmation before removal. These follow-up fixes do not establish closure of the four onboarding AI Code Analysis records. Aikido still needs individual retests and the disclosure evidence.
 
 The follow-up also lands Artem's per-address limits for paid voice requests. Visit creation and paid SMS sends have separate per-address limits, and a visit permits one SMS send in progress at a time. The default server hides the standalone legacy live, body, patient and prototype URLs. Local development can enable them with ENABLE_LEGACY_PAGES=1. The current Stage builds and remains available at the root. The prototype remains the existing root fallback when the Stage has not been built.
+
+### Isolated AutoFix demonstration branch
+
+At Amina's request, branch amina/aikido-autofix-demo contains two intentionally vulnerable manifest-only cases under security/autofix-demo: Lodash 4.17.20 and DOMPurify 3.1.0. Each has its own commit, manifest and lockfile. No application imports these cases and no vulnerable package code was installed or executed. Each commit passed the gate with 183 tests. These are demonstrations and must be described as synthetic examples in any submission. The branch is separate from main. A branch scan and AutoFix result are still pending.
