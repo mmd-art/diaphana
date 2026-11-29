@@ -35,6 +35,12 @@ describe("the board of an answer", () => {
     expect(board.steps.map((s) => s.text).join(" ")).toBe(body);
   });
 
+  it("draws an answer beyond the visit from the model's own sentences, a box each, and asks the doctor", () => {
+    const board = boardOfAnswer(answer({ askDoctor: true, body: "The visit does not say. Many people return to sport after rehab. Ask your doctor when.", board: { headline: "x", steps: [{ text: "Not drawn.", partIds: [] }, { text: "Not drawn.", partIds: [] }] } }), "k");
+    expect(board.steps.map((s) => s.text)).toEqual(["The visit does not say.", "Many people return to sport after rehab.", "Ask your doctor when."]);
+    expect(board).toMatchObject({ askDoctor: true, source: "answer" });
+  });
+
   it("says when the words are a sample: the doctor's own sentences", () => {
     const board = boardOfAnswer(sampleAnswer("What is the ACL?", said), "k");
     expect(board).toMatchObject({ source: "sample", partIds: [ACL], headline: "Your doctor said" });

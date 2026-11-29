@@ -33,7 +33,7 @@ import { OpenPhase } from "./OpenPhase";
 import { VerifiedOpenPhase } from "./VerifiedOpenPhase";
 import { ProfilePhase } from "./ProfilePhase";
 import { ReportPhase } from "./ReportPhase";
-import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_VISIT_CODE, SPINE_PATIENT, SPINE_SCRIPT, isSampleVisit, sampleExplanation } from "./sample";
+import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_EXPLANATIONS, SAMPLE_VISIT_CODE, SPINE_PATIENT, SPINE_SCRIPT, isSampleVisit } from "./sample";
 import { StageApiContext, createTapHub, type StageApi, type ViewAngle } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
@@ -147,7 +147,8 @@ export function Stage() {
   // The slide the deck shows: which turn it draws (null with `waiting` while an answer is on its way), and
   // which of its boxes is the newest on it.
   // `step` is the box the slide has come to; which boxes share its slide is the deck's to say (board.ts, presentationsOf).
-  const [board, setBoard] = useState<{ turn: number | null; explainer: Explainer | null; waiting: string | null; step: number } | null>(null);
+  // `failed` is the question the model could not answer, to be asked again from its slide (D-042).
+  const [board, setBoard] = useState<{ turn: number | null; explainer: Explainer | null; waiting: string | null; step: number; failed?: { question: string; title: string } | null } | null>(null);
   // The damaged structure shown as a healthy one looks, instead of as it is: only a box of a board asks for it.
   const [healthy, setHealthy] = useState(false);
   // Where the camera was sent for the slide, and the structures the knee shows alone for it.
@@ -829,6 +830,7 @@ export function Stage() {
     to: slides[here]?.to ?? board?.step ?? 0,
     presentation: mine?.key ?? board?.explainer?.key ?? "",
     waitingFor: board?.waiting ?? null,
+    failed: !!board?.failed,
     at: board?.explainer && mine ? { at: mine.slides.indexOf(slides[here]) + 1, total: mine.slides.length, n: here + 1, last: here === slides.length - 1 } : null,
   };
 
@@ -863,9 +865,10 @@ export function Stage() {
   const ask = async (question: string, title = question, voiceSignal?: AbortSignal) => {
     if (pending !== null) return "";
     const mine = session.current;
-    // The sample visit has explanations ready (sample.ts). With no model about, one is drawn at once; with
-    // one, the model answers first and the ready one stands in if it does not.
-    const ready = demo ? sampleExplanation(question) : null;
+    // Every question goes to the model, which draws its answer as a new presentation with its sources (D-042).
+    // A ready explanation of the sample stands in only for one of the sample's own questions, word for word,
+    // and only when the model has not answered: its boxes restate what the sample doctor said.
+    const ready = demo ? SAMPLE_EXPLANATIONS.find((e) => e.question === question.trim()) ?? null : null;
     const drawReady = (from: NonNullable<typeof ready>) => {
       const id = ++serial.current;
       const turn: Turn = { id, kind: "asked", explainer: capBoard(boardOfSample({ ...from, question: title }, `turn-${id}`)) };
@@ -874,42 +877,50 @@ export function Stage() {
       setPending(null);
       tell(turn.id, turn.explainer, 0);
     };
-    if (ready && !modelOn && !voiceSignal) {
-      drawReady(ready);
-      return "";
-    }
-    // Until the route exists or answers: only the doctor's own sentences, labelled as a sample.
-    const fallback = sampleAnswer(question, shownVisit);
+    // Only which structures the question names, for the camera while the answer is on its way; none of its words.
+    const named = sampleAnswer(question, shownVisit).lookAt;
     const lookingAt = kneeAct?.named[0] ?? null;
     window.clearTimeout(moving.current);
     setPending(title);
-    setBoard({ turn: null, explainer: null, waiting: title, step: 0 });
+    setBoard({ turn: null, explainer: null, waiting: title, step: 0, failed: null });
     setHealthy(false);
     // While the answer is on its way the knee already shows what the question is about.
-    const waitingOn = [...new Set([...fallback.lookAt, "femur", "tibia"])];
-    setSpot(spineDemo ? [...fallback.lookAt] : [...new Set([...fallback.lookAt, ...KNEE_CORE])]);
-    stood.current = [...new Set([...fallback.lookAt, ...KNEE_CORE])];
+    const waitingOn = [...new Set([...named, "femur", "tibia"])];
+    setSpot(spineDemo ? [...named] : [...new Set([...named, ...KNEE_CORE])]);
+    stood.current = [...new Set([...named, ...KNEE_CORE])];
     if (!spineDemo) setFocus({ parts: waitingOn.map((id) => ({ pack: "knee" as const, id })), key: ++serial.current, seconds: GLIDE_SECONDS, fill: KNEE_FILL });
-    const live = await answerFor(visitId, question, lookingAt, voiceSignal);
-    if (session.current !== mine) return "";
-    if (!live && ready && !voiceSignal?.aborted) {
-      drawReady(ready);
-      return "";
+    // A model that fails or is slow is asked once more before the slide says it could not answer (D-042).
+    let live = await answerFor(visitId, question, lookingAt, voiceSignal);
+    if (!live && session.current === mine && !voiceSignal?.aborted) {
+      // Asked before the visit's summary came back, the server may not have been told the visit yet: told first.
+      if (!modelOn && transcript) await routeFindings(visitId, transcript, patient.regionId, voiceSignal);
+      live = await answerFor(visitId, question, lookingAt, voiceSignal);
     }
-    setPending(null);
+    if (session.current !== mine) return "";
     if (voiceSignal?.aborted) {
+      setPending(null);
       setBoard(board);
       return "";
     }
-    const lookAt = [...new Set([...(live && KNEE_IDS.has(live.partId) ? [live.partId] : []), ...fallback.lookAt])];
-    const asked: Asked = { ...(live ? { head: live.head, body: live.body, askDoctor: live.askDoctor, sample: false, board: live.board, sources: live.sources } : fallback), question: title, lookAt };
+    if (!live) {
+      if (ready) {
+        drawReady(ready);
+        return "";
+      }
+      setPending(null);
+      setBoard({ turn: null, explainer: null, waiting: title, step: 0, failed: { question, title } });
+      return "";
+    }
+    setPending(null);
+    const lookAt = [...new Set([...(KNEE_IDS.has(live.partId) ? [live.partId] : []), ...named])];
+    const asked: Asked = { head: live.head, body: live.body, askDoctor: live.askDoctor, sample: false, board: live.board, sources: live.sources, question: title, lookAt };
     const id = ++serial.current;
     const turn: Turn = { id, kind: "asked", explainer: capBoard(boardOfAnswer(asked, `turn-${id}`)), sources: asked.sources };
     setVisit((v) => ({ ...v, asked: [...v.asked, asked] }));
     setTurns((all) => [...all, turn]);
-    if (voiceSignal && live?.speech) replied.current.add(id);
+    if (voiceSignal && live.speech) replied.current.add(id);
     tell(turn.id, turn.explainer, 0);
-    return live?.speech ?? "";
+    return live.speech ?? "";
   };
   // The take-home opens on its first slide; there is no other page to come from.
   const opened = useRef(false);
@@ -1395,6 +1406,7 @@ export function Stage() {
             sketches={!spineDemo}
             onDraft={setDraft}
             onAsk={(question, title) => { void ask(question, title); }}
+            onRetry={() => { if (board?.failed) void ask(board.failed.question, board.failed.title); }}
             onAskVoice={(question, signal) => ask(question, question, signal)}
             onVoiceOpen={setAskingAloud}
             onGo={go}

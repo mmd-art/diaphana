@@ -50,12 +50,11 @@ const boxOf = (text: string): BoardStep => ({ text, partIds: findingsFromText(te
  * box (docs/CONTRACTS.md "Answer a patient's question": "the page then splits head and body itself").
  */
 export function boardOfAnswer(asked: Asked, key: string): Explainer {
-  // An answer the visit could not settle is one slide: what the answer says, and to ask the doctor.
-  const steps = asked.askDoctor
-    ? [boxOf(asked.body)]
-    : asked.board
-      ? asked.board.steps.slice(0, MAX_STEPS).map((s) => ({ text: s.text, partIds: knee(s.partIds) }))
-      : boxes(sentencesOf(asked.body)).map(boxOf);
+  // An answer the visit could not settle is drawn from the model's own sentences too, a box each, and ends
+  // on asking the doctor: a question beyond the visit still gets a presentation made for it (D-042).
+  const steps = !asked.askDoctor && asked.board
+    ? asked.board.steps.slice(0, MAX_STEPS).map((s) => ({ text: s.text, partIds: knee(s.partIds) }))
+    : boxes(sentencesOf(asked.body)).map(boxOf);
   return {
     key,
     title: asked.question,

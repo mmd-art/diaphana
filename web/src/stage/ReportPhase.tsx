@@ -10,7 +10,7 @@ import epic from "./EpicReport.module.css";
 import styles from "./Stage.module.css";
 
 /** What the deck shows: the slide (an explanation and the boxes of it the slide tells) and the presentation it belongs to, or the question whose slides are on their way. */
-export interface Deck { explainer: Explainer | null; from: number; to: number; presentation: string; waitingFor: string | null; at: DeckAt | null }
+export interface Deck { explainer: Explainer | null; from: number; to: number; presentation: string; waitingFor: string | null; /** The model could not answer `waitingFor`: its slide offers to ask again. */ failed: boolean; at: DeckAt | null }
 
 export type ReportPhaseProps = {
   patient: Patient;
@@ -31,6 +31,8 @@ export type ReportPhaseProps = {
   onOverview: (open: boolean) => void;
   onDraft: (text: string) => void;
   onAsk: (question: string, title?: string) => void;
+  /** Asks the question the model could not answer once more. */
+  onRetry: () => void;
   onAskVoice: (question: string, signal: AbortSignal) => Promise<string>;
   onVoiceOpen: (open: boolean) => void;
   onGo: (by: number) => void;
@@ -69,7 +71,7 @@ export function ReportPhase(p: ReportPhaseProps) {
           {p.overview && <DeckOverview key="overview" groups={p.groups} current={p.current} sketches={p.sketches} mirrored={mirrored} onOpen={p.onOpenSlide} />}
         </AnimatePresence>
         <div className={epic.slot} data-away={p.overview || undefined} inert={p.overview}>
-          <EpicDeck explainer={p.deck.explainer} from={p.deck.from} to={p.deck.to} presentation={p.deck.presentation} waitingFor={p.deck.waitingFor} deck={p.deck.at} sketches={p.sketches} mirrored={mirrored} voice={p.voice} onGo={p.onGo} onBox={p.onBox} onOverview={() => p.onOverview(true)} onEnd={() => document.querySelector<HTMLInputElement>(`.${epic.under} input`)?.focus()} />
+          <EpicDeck explainer={p.deck.explainer} from={p.deck.from} to={p.deck.to} presentation={p.deck.presentation} waitingFor={p.deck.waitingFor} failed={p.deck.failed} onRetry={p.onRetry} deck={p.deck.at} sketches={p.sketches} mirrored={mirrored} voice={p.voice} onGo={p.onGo} onBox={p.onBox} onOverview={() => p.onOverview(true)} onEnd={() => document.querySelector<HTMLInputElement>(`.${epic.under} input`)?.focus()} />
         </div>
         {/* The voice line of the visit runs along the foot while the slides are read aloud, behind the ask box */}
         <div className={epic.voice} data-on={(p.voice?.speaking && !p.overview) || undefined} aria-hidden="true"><Ribbon doctor={p.voice?.speaking ? 0.5 : 0} /></div>

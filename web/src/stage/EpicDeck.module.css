@@ -111,6 +111,14 @@
 .scribble { width: 300px; height: 6px; margin-top: 8px; overflow: visible; }
 .pencil { fill: none; stroke: var(--accent); stroke-width: 2.6; stroke-linecap: round; vector-effect: non-scaling-stroke; stroke-dasharray: 1 3; stroke-dashoffset: 1.06; animation: pencil 1.6s var(--ease) infinite alternate; }
 @keyframes pencil { to { stroke-dashoffset: 0; } }
+/* The boxes the answer will be drawn in, empty for now: a soft light passes over them, one after another */
+.ghosts { display: flex; flex-direction: column; gap: 22px; width: 62%; margin-top: 44px; }
+.ghost { position: relative; display: block; height: 46px; border-radius: 4px; overflow: hidden; box-shadow: inset 0 0 0 1.6px color-mix(in srgb, var(--board-soft) 40%, transparent); background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.ghost:nth-child(2) { width: 84%; }
+.ghost:nth-child(3) { width: 68%; }
+.ghost::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 16%, transparent), transparent); animation: shimmer 1.8s var(--ease) infinite; animation-delay: calc(var(--i) * .22s); }
+@keyframes shimmer { to { transform: translateX(100%); } }
+.retry { align-self: flex-start; margin-top: 26px; }
 
 /* An answer the visit could not settle: what to do with it, in the pen's red */
 .doctor { display: flex; flex-direction: column; gap: 2px; margin-top: 14px; font-size: 25px; line-height: 1.2; color: var(--mark-damaged); }
@@ -140,6 +148,8 @@
   .tilt { transition: none; }
   .pencil { stroke-dashoffset: 0; }
   .waiting i { opacity: 1; }
+  /* Only the words: no light passing and no pencil */
+  .ghosts, .scribble { display: none; }
 }
 
 /* The overview: every presentation a row under its name, its slides small papers numbered from 1. The rows

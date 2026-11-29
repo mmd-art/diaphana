@@ -132,8 +132,8 @@ export function boardFrom(json: unknown): AnswerJson["board"] {
   return steps.length >= 2 ? { headline: str(j.headline).trim().slice(0, 80), steps } : null;
 }
 
-/** The model answers in about four seconds; past this the chat stops waiting and answers from the visit's own sentences. */
-const ANSWER_MS = 20_000;
+/** The model and its source search take up to about 35 s on the server; past this the question is asked once more (D-042). */
+const ANSWER_MS = 45_000;
 
 /**
  * POST /api/live/answer, grounded on the server in what the prompt route was told for this visit id.

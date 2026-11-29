@@ -25,6 +25,9 @@ export type EpicDeckProps = {
   presentation: string;
   /** The question being answered, shown while its sheet is not there yet. */
   waitingFor: string | null;
+  /** The model could not answer `waitingFor`; the sheet says so and offers to ask again (D-042). */
+  failed?: boolean;
+  onRetry?: () => void;
   deck: DeckAt | null;
   /** Whether the slides show the knee's whiteboard sketches (whiteboard.ts). */
   sketches: boolean;
@@ -184,7 +187,7 @@ function useClock(root: RefObject<HTMLElement | null>, runs: readonly string[], 
   return skip;
 }
 
-type SheetProps = Omit<EpicDeckProps, "explainer" | "waitingFor" | "presentation"> & { explainer: Explainer; /** The explanation is new on the paper: the whole sheet is drawn, from the question down. */ intro: boolean; /** The paper itself has just come: the drawing waits for it. */ fresh: boolean; way: Way; /** A small still picture of the slide, for the overview. */ thumb?: boolean };
+type SheetProps = Omit<EpicDeckProps, "explainer" | "waitingFor" | "presentation" | "failed" | "onRetry"> & { explainer: Explainer; /** The explanation is new on the paper: the whole sheet is drawn, from the question down. */ intro: boolean; /** The paper itself has just come: the drawing waits for it. */ fresh: boolean; way: Way; /** A small still picture of the slide, for the overview. */ thumb?: boolean };
 
 /** Which way the deck is going: 1 on, -1 back. A slide gone back to is not drawn again. */
 type Way = 1 | -1;
@@ -291,7 +294,7 @@ function Sheet({ explainer, from, to, deck, sketches, mirrored, onGo, onBox, onE
                 </Frame>
               </li>
             ))}
-            {explainer.askDoctor && <li className={styles.doctor}><Written text="Ask your doctor at your next visit." run={`s${last}`} at={tlOf(last).end} lasts={0.5} /></li>}
+            {explainer.askDoctor && last === steps.length - 1 && <li className={styles.doctor}><Written text="Ask your doctor at your next visit." run={`s${last}`} at={tlOf(last).end} lasts={0.5} /></li>}
           </ol>
           {topic && <SketchPicture key={topic} topic={topic} mirrored={mirrored} run={`s${drawnAt}`} at={tlOf(drawnAt).sketch ?? tlOf(drawnAt).loop} />}
         </div>
@@ -327,7 +330,7 @@ function Sheet({ explainer, from, to, deck, sketches, mirrored, onGo, onBox, onE
 // The take-home's deck as a presentation: one large sheet of dotted paper standing in the
 // scene beside the knee, turned a little towards it: one clean card, nothing under it (captain, 2026-11-28).
 // It turns a touch with the pointer and breathes.
-export function EpicDeck({ explainer, waitingFor, presentation, ...p }: EpicDeckProps) {
+export function EpicDeck({ explainer, waitingFor, presentation, failed, onRetry, ...p }: EpicDeckProps) {
   const reduce = useReducedMotion() ?? false;
   const slot = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -380,11 +383,25 @@ export function EpicDeck({ explainer, waitingFor, presentation, ...p }: EpicDeck
                 {explainer ? (
                   <Sheet key={id} explainer={explainer} way={turn.way} intro={turn.intro} fresh={turn.fresh} {...p} />
                 ) : waitingFor ? (
-                  <article className={styles.sheet} style={{ width: SHEET.width, height: SHEET.height }} aria-label="Slides">
+                  <article className={styles.sheet} style={{ width: SHEET.width, height: SHEET.height }} aria-label="Slides" data-making={!failed || undefined}>
+                    {/* The answer's own slide is up at once: the question as its title, and the boxes it will fill
+                        breathing under a soft light, so it is plain the answer is being made right now (D-042) */}
                     <div className={styles.sketch}>
                       <header className={styles.top}><div className={styles.tag} data-plain><span>{waitingFor}</span></div></header>
-                      <p className={styles.waiting} role="status">Sketching your answer<span aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>
-                      <svg className={styles.scribble} viewBox="0 0 220 6" preserveAspectRatio="none" aria-hidden="true"><path className={styles.pencil} d={roughLine(220, 5)} pathLength={1} /></svg>
+                      {failed ? (
+                        <>
+                          <p className={styles.waiting} role="status">Couldn't answer right now</p>
+                          <button type="button" className={`${styles.next} ${styles.retry}`} onClick={onRetry}>Try again</button>
+                        </>
+                      ) : (
+                        <>
+                          <p className={styles.waiting} role="status">Drawing your answer<span aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>
+                          <svg className={styles.scribble} viewBox="0 0 220 6" preserveAspectRatio="none" aria-hidden="true"><path className={styles.pencil} d={roughLine(220, 5)} pathLength={1} /></svg>
+                          <div className={styles.ghosts} aria-hidden="true">
+                            {[0, 1, 2].map((i) => <span key={i} className={styles.ghost} style={{ "--i": i } as CSSProperties} />)}
+                          </div>
+                        </>
+                      )}
                     </div>
                   </article>
                 ) : (
