@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { DURATION, EASE_ENTER } from "../kit";
 import { AskPalette, type Offer } from "./AskPalette";
@@ -51,6 +52,7 @@ export type ReportPhaseProps = {
 export function ReportPhase(p: ReportPhaseProps) {
   const reduce = useReducedMotion() ?? false;
   const mirrored = p.patient.side === "left" && p.patient.region === "knee";
+  const [listening, setListening] = useState(false);
   return (
     <div className={`${styles.phase} ${epic.report}`}>
       {/* Over all slides the way back is the way back to the slide that is up (captain, 2026-11-28); Esc does the same */}
@@ -73,10 +75,10 @@ export function ReportPhase(p: ReportPhaseProps) {
         <div className={epic.slot} data-away={p.overview || undefined} inert={p.overview}>
           <EpicDeck explainer={p.deck.explainer} from={p.deck.from} to={p.deck.to} presentation={p.deck.presentation} waitingFor={p.deck.waitingFor} failed={p.deck.failed} onRetry={p.onRetry} deck={p.deck.at} sketches={p.sketches} mirrored={mirrored} voice={p.voice} sources={p.groups.find((g) => g.key === p.current?.group)?.sources} foundBy={FOUND_BY} onGo={p.onGo} onBox={p.onBox} onOverview={() => p.onOverview(true)} onEnd={() => document.querySelector<HTMLInputElement>(`.${epic.under} input`)?.focus()} />
         </div>
-        {/* The voice line of the visit runs along the foot while the slides are read aloud, behind the ask box */}
-        <div className={epic.voice} data-on={(p.voice?.speaking && !p.overview) || undefined} aria-hidden="true"><Ribbon doctor={p.voice?.speaking ? 0.5 : 0} /></div>
+        {/* The voice line runs along the foot only while the patient's microphone listens, behind the ask box (captain, 2026-11-29) */}
+        <div className={epic.voice} data-on={(listening && !p.overview) || undefined} aria-hidden="true"><Ribbon doctor={listening ? 0.5 : 0} /></div>
         <div className={epic.under} data-away={p.overview || undefined} inert={p.overview}>
-          <AskPalette draft={p.draft} busy={p.busy} offers={p.offers} onDraft={p.onDraft} onAsk={p.onAsk} onAskVoice={p.onAskVoice} onVoiceOpen={p.onVoiceOpen} />
+          <AskPalette draft={p.draft} busy={p.busy} offers={p.offers} onDraft={p.onDraft} onAsk={p.onAsk} onAskVoice={p.onAskVoice} onVoiceOpen={p.onVoiceOpen} onListening={setListening} />
         </div>
       </motion.section>
     </div>

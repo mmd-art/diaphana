@@ -13,6 +13,11 @@ const ICON_PATH: Readonly<Record<string, string>> = {
   "www.niams.nih.gov": "/themes/niams/favicon.ico",
 };
 
+/** A row of sources shows this many as chips; the rest are behind its `+N` (captain, 2026-11-29). */
+export const SHOWN = 2;
+/** How many of a row's sources its `+N` stands for: 0 when every one has a chip. */
+export const restOf = (count: number) => Math.max(0, count - SHOWN);
+
 /** Tavily's own icon, from its own site: the mark beside sources its search found. */
 export const TAVILY_ICON = "https://www.tavily.com/favicon.ico";
 

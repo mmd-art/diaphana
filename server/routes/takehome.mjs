@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, wri
 import path from "node:path";
 import { ROOT } from "../lib/env.mjs";
 import { send, readJson } from "../lib/http.mjs";
+import { generateJson, hasGemini } from "../lib/gemini.mjs";
 import { forgetLiveVisit } from "./live.mjs";
 import { forgetVisit, isUnlocked, normalizePhone } from "./visits.mjs";
 
@@ -141,5 +142,70 @@ async function open(req, res) {
   send(res, 200, { takeHome: entry.takeHome });
 }
 
-export const routes = { "POST /api/takehome": save, "POST /api/takehome/open": open };
+// ---- Questions a slide raises ----
+
+// The ask box offers three questions the slide that is up raises, asked of the model once per slide; the
+// templates stand until they come and stay when they do not (captain, 2026-11-29). Each call is paid, so one
+// address gets a bounded number per window, like the trusted-source search (D-005, D-002).
+const SUGGEST_SYSTEM = `You help a patient look through the slides their doctor made after a visit.
+Given one slide, write exactly 3 short questions this patient would naturally ask next about what the slide says.
+Each question is at most 7 words, in plain everyday English, in the patient's own voice, and ends with a question mark.
+Never ask what the slide or the questions already asked answer. No diagnosis the slide does not name, no advice, no names of people.`;
+const SUGGESTS_PER_IP = 40, SUGGEST_WINDOW_MS = 10 * 60_000, MAX_SUGGESTERS = 1000;
+const suggestsBy = new Map();
+function overSuggestBudget(ip, now = Date.now()) {
+  const recent = (suggestsBy.get(ip) || []).filter((t) => now - t < SUGGEST_WINDOW_MS);
+  const over = recent.length >= SUGGESTS_PER_IP;
+  if (!over) recent.push(now);
+  suggestsBy.delete(ip);
+  if (suggestsBy.size >= MAX_SUGGESTERS) suggestsBy.delete(suggestsBy.keys().next().value);
+  suggestsBy.set(ip, recent);
+  return over;
+}
+const line = (v, max) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
+
+/** What the model wrote, kept only as up to three distinct short questions; anything else is dropped. */
+export function cleanSuggestions(out, asked = []) {
+  const seen = new Set(asked.map((q) => line(q, 500).toLowerCase()));
+  const kept = [];
+  for (const raw of Array.isArray(out?.questions) ? out.questions : []) {
+    const q = line(raw, 80);
+    if (!q || q.split(" ").length > 9 || seen.has(q.toLowerCase())) continue;
+    seen.add(q.toLowerCase());
+    kept.push(q.endsWith("?") ? q : `${q}?`);
+    if (kept.length === 3) break;
+  }
+  return kept;
+}
+
+async function suggest(req, res) {
+  let body;
+  try { body = await readJson(req, 6_000); } catch (error) { return bad(res, error.message); }
+  const { visitId } = body ?? {};
+  if (!validVisit(visitId)) return bad(res, "Visit ID is missing.");
+  if (stageAccessFor(visitId) && !isUnlocked(visitId, req)) return locked(res);
+  const headline = line(body.slide?.headline, 200);
+  const steps = (Array.isArray(body.slide?.steps) ? body.slide.steps : []).map((x) => line(x, 400)).filter(Boolean).slice(0, 6);
+  if (!headline && !steps.length) return bad(res, "The slide is empty.");
+  const asked = (Array.isArray(body.asked) ? body.asked : []).map((x) => line(x, 200)).filter(Boolean).slice(0, 20);
+  if (!hasGemini()) return send(res, 503, { error: { code: "no_key", message: "GEMINI_API_KEY is not set on the server." } });
+  if (overSuggestBudget(req.socket?.remoteAddress || "unknown")) return send(res, 429, { error: { code: "rate_limited", message: "Too many suggestions asked. Try again later." } });
+  try {
+    const out = await generateJson({
+      system: SUGGEST_SYSTEM,
+      user: JSON.stringify({ slide: { headline, steps }, alreadyAsked: asked }),
+      schema: { type: "object", properties: { questions: { type: "array", items: { type: "string" } } }, required: ["questions"] },
+      temperature: 0.4,
+      timeoutMs: 15_000,
+    });
+    const questions = cleanSuggestions(out, asked);
+    if (!questions.length) return send(res, 502, { error: { code: "llm_error", message: "The language model wrote no questions." } });
+    send(res, 200, { questions });
+  } catch (error) {
+    send(res, error?.status && error.status < 600 ? error.status : 502, { error: { code: error?.code || "llm_error", message: "No questions for this slide right now." } });
+  }
+}
+
+export const _resetSuggestForTests = () => suggestsBy.clear();
+export const routes = { "POST /api/takehome": save, "POST /api/takehome/open": open, "POST /api/takehome/suggest": suggest };
 export const health = () => ({ sampleTakeHome: sampleTakeHomeEnabled() });

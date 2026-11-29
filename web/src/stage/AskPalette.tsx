@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowDown, ArrowUp, CornerDownLeft, Mic, Square } from "lucide-react";
+import { ArrowDown, ArrowUp, CornerDownLeft, Mic, Sparkles, Square } from "lucide-react";
 import { LIGHT, lightProps } from "../kit";
 import styles from "./AskPalette.module.css";
 import { micTap, useTakeHomeVoice } from "./useTakeHomeVoice";
 
 /** A question offered under the ask box: what it says there, and what is asked when it is taken. */
-export interface Offer { label: string; question: string }
+export interface Offer { label: string; question: string; /** The model wrote it from the slide that is up. */ ai?: boolean }
 
 export type AskPaletteProps = {
   /** What stands in the ask box; a tap on a structure in 3D writes a question into it. */
@@ -19,13 +19,15 @@ export type AskPaletteProps = {
   onAskVoice: (question: string, signal: AbortSignal) => Promise<string>;
   /** Told whenever a question out loud starts or ends: while it runs, nothing else may speak into the open mic. */
   onVoiceOpen?: (open: boolean) => void;
+  /** Told whenever the microphone starts or stops listening to the patient. */
+  onListening?: (on: boolean) => void;
 };
 
 // The one ask box of the take-home, at the foot of the stage (frontend_references/21: the ask palette). At
 // rest it is one line. With the keyboard in it, it opens upwards, so the box itself stays where it is: up
 // to three numbered questions to take with the arrow keys or a tap, and the keys that work here. Whatever
 // is asked is answered on the slides, never in here.
-export function AskPalette({ draft, busy, offers, onDraft, onAsk, onAskVoice, onVoiceOpen }: AskPaletteProps) {
+export function AskPalette({ draft, busy, offers, onDraft, onAsk, onAskVoice, onVoiceOpen, onListening }: AskPaletteProps) {
   const field = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   // The offer the arrow keys are on; -1 while the patient's own words are what Enter sends.
@@ -45,6 +47,15 @@ export function AskPalette({ draft, busy, offers, onDraft, onAsk, onAskVoice, on
     told.current?.(voiceBusy);
   }, [voiceBusy]);
   useEffect(() => () => told.current?.(false), []);
+  const listens = useRef(onListening);
+  useEffect(() => {
+    listens.current = onListening;
+  });
+  const listening = voice.phase === "recording";
+  useEffect(() => {
+    listens.current?.(listening);
+  }, [listening]);
+  useEffect(() => () => listens.current?.(false), []);
 
   const take = (o: Offer) => {
     if (busy || voiceBusy) return;
@@ -95,6 +106,8 @@ export function AskPalette({ draft, busy, offers, onDraft, onAsk, onAskVoice, on
             <span>Choose <kbd><ArrowUp size={11} strokeWidth={2.4} /></kbd><kbd><ArrowDown size={11} strokeWidth={2.4} /></kbd></span>
             <span>Ask <kbd><CornerDownLeft size={11} strokeWidth={2.4} /></kbd></span>
             <span>Close <kbd>Esc</kbd></span>
+            {/* The captain's ask: say so when the model wrote the questions, never over the templates (2026-11-29) */}
+            {offers.some((o) => o.ai) && <span className={styles.ai}><Sparkles size={10} strokeWidth={2.2} />AI suggested</span>}
           </p>
           <ul id="ask-offers" className={styles.offers} role="listbox" aria-label="Questions to take">
             {offers.map((o, i) => (

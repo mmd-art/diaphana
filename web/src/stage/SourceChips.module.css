@@ -1,13 +1,19 @@
-/* The pages a slide was checked against (D-023): small calm chips, the site's icon and its publisher's name.
-   Tokens only; the chip is the stage's outlined 26 px chip (docs/FRONTEND.md 4). */
-.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; margin: 0; padding: 0; list-style: none; font-family: var(--font-sans); pointer-events: auto; }
-.chips li { display: flex; min-width: 0; }
+/* The pages a slide was checked against (D-023): one row that never breaks (captain, 2026-11-29). A quiet
+   word, a small calm chip for each of the first two pages (the site's icon and its publisher's name), `+N`
+   for the rest, and who found them. Tokens only; the chip is the stage's outlined 26 px chip (docs/FRONTEND.md 4). */
+/* The row knows its own width, so it can tell when the mark at its end has no room (below) */
+.row { container-type: inline-size; min-width: 0; }
+/* Everything in the row sits on one middle line, 8 px apart */
+.chips { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; min-width: 0; height: 26px; margin: 0; padding: 0; list-style: none; font-family: var(--font-sans); pointer-events: auto; }
+.chips li { display: flex; flex: none; align-items: center; min-width: 0; height: 26px; }
+/* Where the row is too narrow for two names in full, the names give way, never the row */
+.chips .page { flex: 0 1 auto; }
 .chip {
-  display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 26px; padding: 0 10px 0 7px; box-sizing: border-box;
-  border-radius: var(--radius-pill);
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; height: 26px; padding: 0 10px 0 7px; box-sizing: border-box;
+  border: 0; border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--pill-white) 72%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-solid) 14%, transparent);
-  font-size: 12.5px; font-weight: var(--weight-regular); line-height: 1; letter-spacing: 0; text-transform: none; text-decoration: none; white-space: nowrap;
+  font-family: var(--font-sans); font-size: 12.5px; font-weight: var(--weight-regular); line-height: 1; letter-spacing: 0; text-transform: none; text-decoration: none; white-space: nowrap;
   color: color-mix(in srgb, var(--on-solid) 78%, transparent);
   transition: box-shadow var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease);
 }
@@ -16,9 +22,35 @@
 @media (hover: hover) and (pointer: fine) {
   .chip:hover { color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
 }
+/* The rest of the pages: a chip of its own that opens the list of all of them */
+.more { padding: 0 9px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.more[aria-expanded="true"] { color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
 .icon { flex: none; width: 14px; height: 14px; border-radius: 3px; object-fit: contain; }
 /* What the row is: one small quiet word at its start (captain, 2026-11-29) */
-.label { align-items: center; padding-right: 4px; font-size: 11.5px; line-height: 1; white-space: nowrap; color: color-mix(in srgb, var(--on-solid) 52%, transparent); }
+.label { font-size: 12px; line-height: 1; white-space: nowrap; color: color-mix(in srgb, var(--on-solid) 52%, transparent); }
 /* Who found the pages: no chip, one quiet mark at the end of the row */
-.via { align-items: center; gap: 5px; padding-left: 4px; font-size: 11.5px; line-height: 1; white-space: nowrap; color: color-mix(in srgb, var(--on-solid) 52%, transparent); }
-.via .icon { width: 12px; height: 12px; }
+.via { gap: 5px; font-size: 12px; line-height: 1; white-space: nowrap; color: color-mix(in srgb, var(--on-solid) 52%, transparent); }
+:is(.via, .allVia) .icon { width: 12px; height: 12px; }
+/* A row too narrow for the word, two names, `+N` and the mark (a phone's slide) keeps the names whole and
+   leaves the mark to the list `+N` opens, where it stands too. A row without `+N` has no list and keeps it. */
+@container (max-width: 430px) { .chips[data-more] .via { display: none; } }
+
+/* Every page of the row, opened from `+N`: a small white card in the page itself (SourceChips.tsx, AllSources),
+   so it is one size on a slide, on a phone and over the overview's canvas */
+.all {
+  position: fixed; z-index: 40; display: flex; flex-direction: column; gap: 1px; min-width: 176px; max-width: min(280px, 100vw - 16px); margin: 0; padding: 6px; box-sizing: border-box; list-style: none;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--pill-white) 96%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--on-solid) 10%, transparent), var(--glass-shadow-panel);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  font-family: var(--font-sans);
+  animation: rise var(--duration-fast) var(--ease) both;
+}
+@keyframes rise { from { opacity: 0; transform: translateY(4px); } }
+.all a { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 36px; padding: 0 10px 0 8px; border-radius: var(--radius-small); font-size: 14px; line-height: 1.2; text-decoration: none; white-space: nowrap; color: color-mix(in srgb, var(--on-solid) 86%, transparent); }
+.all a span { overflow: hidden; text-overflow: ellipsis; }
+.all a:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.all a:active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+@media (hover: hover) and (pointer: fine) { .all a:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); } }
+.allVia { display: flex; align-items: center; gap: 6px; margin-top: 4px; padding: 8px 10px 4px 9px; border-top: 1px solid var(--hairline); font-size: 12px; line-height: 1; white-space: nowrap; color: color-mix(in srgb, var(--on-solid) 52%, transparent); }
+@media (prefers-reduced-motion: reduce) { .all { animation: none; } }

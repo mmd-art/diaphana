@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { iconOf, nameOf, TAVILY_ICON } from "./sourceIcon";
+import { iconOf, nameOf, restOf, SHOWN, TAVILY_ICON } from "./sourceIcon";
+
+describe("a row of sources", () => {
+  it("shows two as chips", () => {
+    expect(SHOWN).toBe(2);
+  });
+
+  it("has no +N while every source has a chip", () => {
+    expect(restOf(0)).toBe(0);
+    expect(restOf(1)).toBe(0);
+    expect(restOf(2)).toBe(0);
+  });
+
+  it("counts the rest behind +N", () => {
+    expect(restOf(3)).toBe(1);
+    expect(restOf(5)).toBe(3);
+  });
+});
 
 describe("a source's icon (D-023)", () => {
   it("comes from the source's own site", () => {

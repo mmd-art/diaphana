@@ -126,8 +126,9 @@
 
 /* The foot of the sheet: the way on and back, on the right */
 .foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex: none; min-height: 62px; margin-top: 8px; }
-/* The slide's sources: their chips at the foot's left, there when the slide is drawn, clear of the way on */
-.read { flex: 1; min-width: 0; align-self: center; opacity: 0; transition: opacity var(--duration-slow) var(--ease); }
+/* The slide's sources: one row at the foot's left, from the left edge of the slide's words, on the middle
+   line of Back and Next (44 px high, at the foot's bottom); there when the slide is drawn */
+.read { flex: 1; min-width: 0; align-self: flex-end; display: flex; flex-direction: column; justify-content: center; height: 44px; opacity: 0; transition: opacity var(--duration-slow) var(--ease); }
 .read[data-on] { opacity: 1; }
 .nav { display: flex; align-items: center; gap: 8px; flex: none; height: 44px; }
 /* Next's place is kept while it is not there, so Back does not jump when it comes */
@@ -186,7 +187,7 @@
 .chapterName { margin: 0; padding: 5px 11px 6px; border-radius: 9px; background: color-mix(in srgb, var(--on-solid) 90%, var(--accent)); font-family: var(--font-sans); font-size: 14px; font-weight: var(--weight-regular); line-height: 1.2; color: var(--live-ink); max-width: 100%; box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slips { display: flex; flex-wrap: wrap; gap: 12px; margin: 0; padding: 0; list-style: none; }
 /* The pages a presentation's sentences were checked against: their chips under its slides (SourceChips.tsx) */
-.sources { max-width: 100%; }
+.sources { align-self: stretch; }
 /* A slide of the overview takes the pointer itself: the overview round it lets it through to nothing.
    Under the pointer it catches the shared light (styles/light.css), lifts a little and its edge and number
    turn violet, so it is plain which slide a click opens; the slide that is up wears that edge all the time. */
