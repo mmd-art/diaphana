@@ -11,78 +11,94 @@ Built at Big Berlin Hack 2026 for the Wildcard (Open Innovation) and Aikido trac
 
 </div>
 
-Diaphana gives doctors a 3D model they can use to explain an injury and its treatment during a visit. As the doctor speaks, the stage can focus on the anatomy being discussed. Patients can revisit the explanation afterward with illustrated slides, optional narration, and questions about the visit.
+Diaphana helps a doctor explain an injury and its treatment during a visit. The doctor talks, and a 3D model of the body follows along, zooming in on the part being discussed. After the visit the patient gets a take-home page on their phone with illustrated slides, read-aloud narration and a place to ask questions about their own visit.
 
-## Try the demo
+## How a visit works
 
-Use Node.js 24, the major version used in the [Docker image](Dockerfile). From the repository root:
+1. **Upload an MRI.** The doctor drops in a knee or lower-back scan, and a reader suggests what it sees.
+2. **Live visit.** The doctor explains the problem and then the treatment. Speech is transcribed and the 3D stage moves to the matching anatomy.
+3. **Hand over.** The doctor hands the visit to the patient, protected by a PIN (and optionally an SMS code).
+4. **Take-home.** The patient replays the explanation and asks follow-up questions, answered from their visit and trusted medical sources.
+
+## Before you run it: API keys
+
+**The full demo only works with all partner keys in place.** Copy [`.env.example`](.env.example) to `.env` and fill in every key below. Without them, voice transcription, narration, take-home answers and SMS stay off, and you can only click through the built-in sample visit.
+
+| Key | Service | What it powers |
+| --- | --- | --- |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Google DeepMind (Gemini) | Transcribes doctor and patient speech, moves the live stage to the right anatomy, writes visit summaries and answers patient questions. |
+| `GRADIUM_API_KEY` | Gradium | Reads the take-home narration and spoken answers aloud. |
+| `TAVILY_API_KEY` | Tavily | Looks up background on allowlisted medical sites and links them in answers. |
+| `VONAGE_API_KEY`, `VONAGE_API_SECRET` | Vonage | Sends the SMS code at handover. Also set `STAGE_TAKEHOME_2FA=1`, otherwise the handover uses only the sample PIN. |
+| `CLICKHOUSE_URL`, `CLICKHOUSE_USER`, `CLICKHOUSE_PASSWORD` | ClickHouse | Stores visit metadata and what the patient explored on the take-home page. |
+| `ESPRESSO_API_KEY` / `F13_API_KEY` | F13 Espresso | Generates SVG diagrams through `/api/diagram`. The main take-home uses bundled illustrations. |
+| `AIKIDO_TOKEN` | Aikido | Zen runtime protection when the server runs through `npm --prefix server start`. |
+
+`.env.example` explains the remaining optional settings (rate limits, proxy, remote knee reader). Never commit `.env`.
+
+## Run the demo
+
+You need Node.js 24 (the version in the [Docker image](Dockerfile)). From the repository root:
 
 ```sh
+cp .env.example .env    # then fill in the keys above
 npm --prefix web ci
 npm --prefix web run build
 node server/server.mjs
 ```
 
-1. Open [the app](http://127.0.0.1:8787) and choose **Knee** under **Last runs** to review Lukas’s sample MRI.
-2. Select **Start live visit**, then **Show the problem**. Scrub the timeline or use the panel to separate the knee structures and hide layers.
+Open [http://127.0.0.1:8787](http://127.0.0.1:8787) and follow the sample patient, Lukas:
+
+1. Under **Last runs**, choose **Knee** to open Lukas's sample MRI.
+2. Select **Start live visit**, then **Show the problem**. Scrub the timeline, or use the side panel to pull the knee apart and hide layers.
 3. Select **Next: treatment** to see the ACL reconstruction, then **Finish visit**.
-4. Choose **Hand over to Lukas**, enter the sample PIN `481729`, and select **Open**. Explore the illustrated slides and try a suggested question.
+4. Choose **Hand over to Lukas**, enter the sample PIN `481729` and select **Open**. Browse the slides and try a suggested question.
 
-The sample works without partner keys or MRI model downloads. Choose **Lower back** on the home screen for the separate lumbar spine example. For development, run `npm --prefix web run dev` alongside the API and open [Vite](http://127.0.0.1:5173).
+Choose **Lower back** on the home screen for a second example with a lumbar spine. For frontend development, run `npm --prefix web run dev` next to the server and open [http://127.0.0.1:5173](http://127.0.0.1:5173).
 
-## In action
-
-These captures use sample visits and show the progression from scan to take-home.
+## Screenshots
 
 | **1. MRI upload** | **2. Sample knee MRI and patient profile** |
 | :---: | :---: |
 | ![Home screen with 3D body and MRI upload](docs/screenshots/01_home.png) | ![Patient profile with 3D body and knee MRI slices](docs/screenshots/03_profile.png) |
 | **3. ACL injury and instability** | **4. ACL reconstruction** |
 | ![3D knee showing the ACL tear and live transcript](docs/screenshots/04_live_problem.gif) | ![ACL reconstruction with a timeline and anatomy panel](docs/screenshots/05_live_treatment.gif) |
-| **5. Take-home illustrations and questions** | **6. Lumbar spine example** |
+| **5. Take-home slides and questions** | **6. Lumbar spine example** |
 | ![Take-home slides alongside interactive 3D anatomy](docs/screenshots/06_takehome.gif) | ![Lumbar spine view showing a sample herniated disc and nerve root](docs/screenshots/07_spine_3d.png) |
 
-## MRI readers
+## MRI readers (optional)
 
-The knee upload accepts `.npy` and `.pck` volumes and can show the scan slices and highlight suggested findings. The lumbar upload accepts `.mha`, `.nii`, and `.nii.gz`. It runs the spine reader and opens the built-in lower-back visit afterward. With Gemini configured, region checking can send up to three preview slices to Gemini.
+The sample visits run without these. You only need them to upload your own scans.
 
-Set up the readers separately with [uv](https://docs.astral.sh/uv/) and Python 3.12. Run `sh mri/knee/setup.sh` for the knee reader. For lumbar uploads that need automatic outlines, run `bash mri/spine/setup.sh --segmenter`. The [knee](mri/knee/README.md) and [spine](mri/spine/README.md) guides document the downloads, sample scans, and command-line usage.
+- **Knee:** accepts `.npy` and `.pck` volumes, shows the slices and highlights suggested findings. Set up with `sh mri/knee/setup.sh`.
+- **Lower back:** accepts `.mha`, `.nii` and `.nii.gz`, runs the spine reader and then opens the built-in lower-back visit. Set up with `bash mri/spine/setup.sh --segmenter` if you need automatic outlines.
 
-| Reader | Evaluation | Result |
+Both need [uv](https://docs.astral.sh/uv/) and Python 3.12. The [knee](mri/knee/README.md) and [spine](mri/spine/README.md) guides cover downloads, sample scans and command-line use. With Gemini configured, the upload can also send up to three preview slices to Gemini to check the body region.
+
+| Reader | Tested on | Result |
 | --- | --- | --- |
-| Knee ACL, 8-member ConvNeXt ensemble | 757 held-out KneeMRI cases | **0.891 AUC** for injured versus healthy. At the demo thresholds, it flagged 43 of 44 complete ruptures and missed 52 of 138 partial tears. |
-| Lumbar spine, our geometry-based reader | Five-fold SPIDER cross-validation on 159 patients, using dataset outlines | **0.877 per-disc AUC** for herniation. Among patients with one herniated level, it ranked that level first in 29 of 44 cases and in the top two in 41 of 44. |
+| Knee ACL, 8-model ConvNeXt ensemble | 757 held-out KneeMRI cases | **0.891 AUC** for injured versus healthy. At the demo thresholds it caught 43 of 44 complete ruptures and missed 52 of 138 partial tears. |
+| Lumbar spine, geometry-based reader | Five-fold SPIDER cross-validation, 159 patients, dataset outlines | **0.877 AUC per disc** for herniation. For patients with one herniated level, it ranked that level first in 29 of 44 cases and in the top two in 41 of 44. |
 
-See the [full benchmark and methodology](docs/MODEL_ACCURACY.md) for the alternatives we tested, the small spine holdout, and the limits of testing on public scans. The reported spine numbers use expert outlines. Performance with automatically generated outlines and on scans from other hospitals remains to be established.
+The spine numbers use expert outlines from the dataset. How the readers do with automatic outlines or with scans from other hospitals is untested. See [MODEL_ACCURACY.md](docs/MODEL_ACCURACY.md) for the method, the alternatives we tried and the limits.
 
-## Partner integrations
+## Security (Aikido side track)
 
-For optional services, copy [`.env.example`](.env.example) to `.env` and set the keys for the services you want to use.
+Aikido scans this repository and opened dependency AutoFix PRs during the hackathon. During the event, one agent planted known vulnerabilities and another fixed them, with Aikido as the detector; every round is logged in [docs/AIKIDO_SIDETRACK.md](docs/AIKIDO_SIDETRACK.md). The capture below shows zero open issues on `main`.
 
-| Partner | Where it runs |
-| --- | --- |
-| **Google DeepMind (Gemini)** | Transcribes doctor and patient speech, routes the live stage to anatomy, and generates visit summaries and answers from available visit context. Patient voice input starts with a tap and sends with another tap. Configure `GEMINI_API_KEY` and `GEMINI_MODEL`. |
-| **Gradium** | Generates audio for knee take-home narration and spoken answers. Set `GRADIUM_API_KEY`. |
-| **Tavily** | Looks up general background from allowlisted medical sites and provides links for take-home answers. Set `TAVILY_API_KEY`. |
-| **Vonage** | Optional stage handover with a visit PIN from the doctor and a separate six-digit SMS code. Set `STAGE_TAKEHOME_2FA=1`, `VONAGE_API_KEY`, and `VONAGE_API_SECRET`. |
-| **Aikido** | Repository scanning, dependency AutoFix, and optional Zen runtime protection via `npm --prefix server ci` and `npm --prefix server start`. See the [side-track log](docs/AIKIDO_SIDETRACK.md). |
-| **ClickHouse** | Optional backend storage for visit metadata and exploration events through `/api/events`. The doctor activity dashboard is outside the current stage. |
-| **F13 Espresso** | Optional SVG generation through `/api/diagram`. The main take-home uses bundled illustrations. |
+![Aikido repository view for Diaphana's main branch showing zero open issues](docs/screenshots/08_aikido_main.png)
 
-### Aikido scan evidence
+## Project layout
 
-Aikido opened two dependency AutoFix PRs for the side-track demonstration. The repository view below shows zero open issues on Diaphana’s `main` branch at the time of capture.
+- [`web/`](web/): the React, TypeScript and Three.js app.
+- [`server/`](server/): Node HTTP API that also serves the built app.
+- [`mri/`](mri/): Python scan readers.
+- [`docs/`](docs/README.md): design notes, decisions, [API contracts](docs/CONTRACTS.md) and [asset attribution](docs/ATTRIBUTION.md).
 
-![Aikido repository view for Diaphana’s main branch showing zero open issues](docs/screenshots/08_aikido_main.png)
+The home screen links to a `/waitlist` page that stores signups in SQLite (`WAITLIST_DB`, default `data/waitlist/signups.sqlite`).
 
-The separate Aikido Issue Summary shows **326 solved** and **61 new** in the preceding seven days, alongside **16 AutoFixed** and **188 Auto-Ignored**. The summary capture leaves the repository scope unspecified.
+Run `scripts/gate.sh` for the repository checks and `npm --prefix web test` for the web tests.
 
-![Aikido Issue Summary in Single view, with the activity totals listed above](docs/screenshots/09_aikido_issue_summary.png)
+## Disclaimer
 
-## Architecture and limits
-
-- [`web/`](web/) contains the React, TypeScript and Three.js stage. [`server/`](server/) serves the built app and the Node HTTP API. [`mri/`](mri/) contains the Python volume readers. See the [API contracts](docs/CONTRACTS.md) and [asset and model attribution](docs/ATTRIBUTION.md).
-- The home screen links to `/waitlist`. It stores signups in SQLite at `WAITLIST_DB` or, by default, `data/waitlist/signups.sqlite`.
-- Use sample or appropriately licensed public data. Diaphana is a hackathon prototype for explanation and research. The animations are illustrative, and the scan readers and generated answers require clinical review before they could be used for care.
-
-Run `scripts/gate.sh` for the repository checks and `npm --prefix web test` for the web suite. The [documentation index](docs/README.md) links to the remaining design notes and decisions.
+Diaphana is a hackathon prototype for explanation and research, not a medical device. The animations are illustrations, and the scan readers and generated answers would need clinical review before any use in care. Use only sample data or properly licensed public scans.
