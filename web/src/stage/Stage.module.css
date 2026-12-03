@@ -246,6 +246,13 @@
   .bottom { grid-row: auto; }
   .sheetSlot { grid-column: 1; grid-row: auto; width: 100%; }
   .picked { position: fixed; top: auto; bottom: 16px; }
+  /* The live visit on a phone: one column like the rest. Its three-column grid (above) is more specific than the
+     one-column rule, so without this the doctor's panel hung over the knee and the button floated above it. The
+     knee sits lower than elsewhere so the patient's name and the part's name clear its head. */
+  .stage[data-phase="live"] .phase { grid-template-columns: minmax(0, 1fr); padding-bottom: 56px; }
+  .stage[data-phase="live"] .body, .stage[data-phase="live"] .dragKnee { inset: 200px 0 auto 0; height: 46vh; }
+  .stage[data-phase="live"] .kneeFoot { grid-column: 1; grid-row: auto; align-self: auto; margin: 46vh 0 0; }
+  .stage[data-phase="live"] .right { order: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
