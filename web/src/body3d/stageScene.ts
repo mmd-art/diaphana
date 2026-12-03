@@ -2098,6 +2098,9 @@ export class StageScene {
   }
 
   private resize(): void {
+    // OrbitControls sets touch-action: none, so a finger on the body would never scroll the page. On a phone the
+    // stage is a scrolling column: a vertical swipe scrolls it, a sideways one turns the body, a pinch zooms it.
+    this.canvas.style.touchAction = window.matchMedia("(max-width: 900px)").matches ? "pan-y" : "none";
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
     const ratio = Math.min(window.devicePixelRatio || 1, this.light ? CLOUD_RATIO : 2);
     this.renderer.setPixelRatio(ratio);
