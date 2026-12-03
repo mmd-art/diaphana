@@ -114,6 +114,11 @@
   .box > :first-child { height: auto; }
   .report { display: none; }
 }
+/* A phone: the last runs are finger targets and readable, not the desktop's quiet 34 px / 13 px rows */
+@media (max-width: 720px) {
+  .caption { font-size: 13px; }
+  .row { min-height: 44px; font-size: 15px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .slot, .glow { animation: none; }
   .recent, .badge { transition: none; }

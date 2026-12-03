@@ -158,3 +158,12 @@
     --page-pad: 20px;
   }
 }
+
+/* A phone: a finger needs 44 px and iOS wants 15 px reading text, so the compact desktop sizes grow here only */
+@media (max-width: 720px) {
+  :root {
+    --control: 44px;
+    --text-label: 15px;
+    --text-mono: 12px;
+  }
+}
